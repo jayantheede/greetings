@@ -2250,6 +2250,36 @@
       /* =========================================================
          DYNAMIC 1:22 (82s) HIGH-RESOLUTION 2026→2027 VIDEO ENGINE
       ========================================================= */
+      function drawWrappedText(c, text, x, y, maxWidth, lineHeight) {
+        const words = text.split(' ');
+        let line = '';
+        let curY = y;
+        for (let n = 0; n < words.length; n++) {
+          const testLine = line + words[n] + ' ';
+          if (c.measureText(testLine).width > maxWidth && n > 0) {
+            c.fillText(line.trim(), x, curY);
+            line = words[n] + ' ';
+            curY += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        if (line.trim()) c.fillText(line.trim(), x, curY);
+        return curY;
+      }
+
+      function getMusicBassAndPitch(tSec) {
+        if (!state.soundEnabled) return { bass: 0, pitch: 0 };
+        if (state.config.track !== 'youtube') {
+          const e = MusicEngine.sampleEnergy();
+          return { bass: e, pitch: Math.min(1, e * 1.15) };
+        }
+        const beat = (tSec * 116) / 60;
+        const bass = Math.pow(Math.max(0, Math.sin(beat * Math.PI)), 4);
+        const pitch = 0.35 + 0.65 * Math.abs(Math.sin(beat * Math.PI * 0.5 + 0.6));
+        return { bass, pitch };
+      }
+
       function formatMMSS(sec) {
         const s = Math.max(0, Math.floor(sec));
         const m = Math.floor(s / 60);
@@ -2375,11 +2405,13 @@
         const photos = state.uploadedImages;
         const count = photos.length;
 
+        const { bass, pitch } = getMusicBassAndPitch(tSec);
+
         // Timeline:
         // 0..6s: Opening
-        // 6..66s: 60s Month-wise 2026 Showcase
-        // 66..74s: 8s 2026 Final Goodbye
-        // 74..82s: 8s 2027 Grand Greeting
+        // 6..64s: 58s Month-wise 2026 Showcase
+        // 64..72s: 8s 2026 Final Goodbye
+        // 72..82s: 10s Grand 2027 Greeting & Full Wish Finale
         if (tSec < 6) {
           cinemaChapterEl.textContent = '2026 Opening';
           const p = tSec / 6;
@@ -2397,11 +2429,11 @@
           c.font = 'italic 36px "Cormorant Garamond", Georgia, serif';
           c.fillText(`A Golden Journey of ${state.recipientName || 'You'}`, W / 2, H / 2 + 52);
           c.restore();
-        } else if (tSec < 66 && count > 0) {
-          const slideWindow = 60 / count;
+        } else if (tSec < 64 && count > 0) {
+          const slideWindow = 58 / count;
           const rel = tSec - 6;
           const idx = Math.min(count - 1, Math.floor(rel / slideWindow));
-          const localP = (rel - idx * slideWindow) / slideWindow; // 0..1
+          const localP = (rel - idx * slideWindow) / slideWindow;
 
           const monthIdx = count === 12 ? idx : Math.min(11, Math.round((idx / Math.max(1, count - 1)) * 11));
           cinemaChapterEl.textContent = MONTH_FULL_2026[monthIdx];
@@ -2429,18 +2461,18 @@
             }
           }
           c.globalAlpha = localP < 0.28 ? Math.min(1, transP * 1.25) : localP > 0.9 ? (1 - localP) / 0.1 : 1;
-          const kenZoom = 1.0 + localP * 0.04;
+          const kenZoom = 1.0 + localP * 0.04 + bass * 0.025;
           const panX = (idx % 2 === 0 ? 1 : -1) * (localP - 0.5) * 14;
           drawFitImage(c, item.img, 0, 0, W, H, kenZoom, panX, 0);
           c.restore();
 
-          if (tStyle === 'lightleak' && localP < 0.3) {
-            c.fillStyle = `rgba(255, 232, 165, ${(1 - localP / 0.3) * 0.35})`;
+          if ((tStyle === 'lightleak' && localP < 0.3) || bass > 0.82) {
+            const flare = tStyle === 'lightleak' && localP < 0.3 ? (1 - localP / 0.3) * 0.32 : (bass - 0.82) * 0.45;
+            c.fillStyle = `rgba(255, 232, 165, ${flare.toFixed(3)})`;
             c.fillRect(0, 0, W, H);
           }
           c.restore();
 
-          // Cinematic vignette & month lower-third
           const vig = c.createLinearGradient(0, H * 0.55, 0, H);
           vig.addColorStop(0, 'rgba(2, 4, 10, 0)');
           vig.addColorStop(1, 'rgba(2, 4, 10, 0.88)');
@@ -2448,27 +2480,22 @@
           c.fillRect(0, H * 0.55, W, H * 0.45);
 
           c.save();
-          c.fillStyle = 'rgba(239, 201, 109, 0.92)';
+          c.fillStyle = `rgba(239, 201, 109, ${(0.82 + pitch * 0.18).toFixed(2)})`;
           c.font = '700 24px "Cinzel", Georgia, serif';
           c.fillText(MONTH_FULL_2026[monthIdx].toUpperCase(), 64, H - 88);
           c.fillStyle = '#fff8e1';
           c.font = 'italic 32px "Cormorant Garamond", Georgia, serif';
           c.fillText(MONTH_CAPTIONS[monthIdx], 64, H - 46);
           c.restore();
-        } else if (tSec < 74) {
+        } else if (tSec < 72) {
           cinemaChapterEl.textContent = '2026 Final Goodbye';
-          const p = (tSec - 66) / 8;
-          // Subtle 12-photo mosaic behind Final Goodbye
+          const p = (tSec - 64) / 8;
           if (count > 0) {
             c.save();
             c.globalAlpha = 0.28 * (1 - p * 0.6);
-            const cols = 4;
-            const rows = 3;
-            const cw = W / cols;
-            const ch = H / rows;
+            const cols = 4, rows = 3, cw = W / cols, ch = H / rows;
             for (let i = 0; i < 12; i++) {
-              const imgItem = photos[i % count];
-              drawCoverImage(c, imgItem.img, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch, 1.05);
+              drawCoverImage(c, photos[i % count].img, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch, 1.05);
             }
             c.restore();
           }
@@ -2485,41 +2512,61 @@
           c.fillText('Every memory stays in our hearts forever.', W / 2, H / 2 + 68);
           c.restore();
         } else {
-          cinemaChapterEl.textContent = 'Welcome 2027!';
-          const p = (tSec - 74) / 8;
+          cinemaChapterEl.textContent = '2027 Grand Greeting';
+          const p = (tSec - 72) / 10;
+          const fade = Math.min(1, p / 0.15);
           c.save();
+          c.globalAlpha = fade;
           c.textAlign = 'center';
-          const grad = c.createLinearGradient(W / 2 - 200, 0, W / 2 + 200, 0);
+
+          const grad = c.createLinearGradient(W / 2 - 220, 0, W / 2 + 220, 0);
           grad.addColorStop(0, '#f9e39e');
           grad.addColorStop(0.5, '#ffffff');
           grad.addColorStop(1, '#efc96d');
           c.fillStyle = grad;
-          c.font = '900 108px "Cinzel", Georgia, serif';
-          c.fillText('2027', W / 2, H / 2 - 18);
+          c.font = `900 ${Math.round(92 + bass * 8)}px "Cinzel", Georgia, serif`;
+          c.fillText('2027', W / 2, 148);
+
           c.fillStyle = '#fff8e1';
-          c.font = '700 42px "Cinzel", Georgia, serif';
-          c.fillText(`Happy New Year, ${state.recipientName || 'Friend'}!`, W / 2, H / 2 + 56);
+          c.font = '700 40px "Cinzel", Georgia, serif';
+          c.fillText(`Happy New Year 2027, ${state.recipientName || 'Friend'}!`, W / 2, 214);
+
+          c.fillStyle = 'rgba(247, 244, 235, 0.9)';
+          c.font = 'italic 27px "Cormorant Garamond", Georgia, serif';
+          const endY = drawWrappedText(
+            c,
+            'May this New Year bring endless happiness, beautiful opportunities, incredible success, good health and unforgettable memories into your life. May every dream you carry become a reality!',
+            W / 2,
+            288,
+            W - 220,
+            40
+          );
+
+          c.fillStyle = '#f9e39e';
+          c.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
+          c.fillText("Here's to new beginnings, bigger dreams & a wonderful year ahead!", W / 2, endY + 56);
+
           c.fillStyle = '#efc96d';
-          c.font = '500 20px "Plus Jakarta Sans", sans-serif';
-          c.fillText('SRavanga AI Smart Solutions • Jayanth', W / 2, H / 2 + 108);
+          c.font = '700 22px "Cinzel", Georgia, serif';
+          c.fillText('With Warmest Wishes ❤️  •  SRavanga AI Smart Solutions  •  Jayanth', W / 2, H - 72);
+          c.fillStyle = 'rgba(235, 229, 214, 0.65)';
+          c.font = 'italic 20px "Cormorant Garamond", Georgia, serif';
+          c.fillText('"Making the future smarter, one innovation at a time."', W / 2, H - 38);
           c.restore();
 
-          // Golden sparkle burst
-          for (let i = 0; i < 24; i++) {
-            const ang = (Math.PI * 2 * i) / 24 + p * 2;
-            const rad = 140 + p * 260;
+          for (let i = 0; i < 28; i++) {
+            const ang = (Math.PI * 2 * i) / 28 + p * 2.2;
+            const rad = 160 + p * 280 + bass * 30;
             c.beginPath();
-            c.arc(W / 2 + Math.cos(ang) * rad, H / 2 + Math.sin(ang) * rad * 0.55, 3, 0, Math.PI * 2);
-            c.fillStyle = 'rgba(249, 227, 158, 0.75)';
+            c.arc(W / 2 + Math.cos(ang) * rad, H / 2 + Math.sin(ang) * rad * 0.55, 2.5 + pitch * 2, 0, Math.PI * 2);
+            c.fillStyle = i % 2 === 0 ? 'rgba(249, 227, 158, 0.8)' : 'rgba(255, 255, 255, 0.75)';
             c.fill();
           }
         }
 
-        // Beat-synced golden dust & subtle music pulse in video
-        const beatPulse = state.soundEnabled ? (0.4 + 0.6 * Math.abs(Math.sin(tSec * Math.PI * 1.4))) : 0.35;
         c.save();
         const auraGrad = c.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.65);
-        auraGrad.addColorStop(0, `rgba(239, 201, 109, ${(0.04 * beatPulse).toFixed(3)})`);
+        auraGrad.addColorStop(0, `rgba(239, 201, 109, ${(0.05 * (bass + pitch)).toFixed(3)})`);
         auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         c.fillStyle = auraGrad;
         c.fillRect(0, 0, W, H);
@@ -2529,8 +2576,8 @@
           const sx = ((i * 197 + tSec * 38) % W);
           const sy = ((i * 113 + Math.sin(tSec + i) * 40 + H) % H);
           c.beginPath();
-          c.arc(sx, sy, 2.2 + beatPulse * 1.2, 0, Math.PI * 2);
-          c.fillStyle = `rgba(249, 227, 158, ${(0.35 + beatPulse * 0.25).toFixed(2)})`;
+          c.arc(sx, sy, 2.0 + bass * 1.8, 0, Math.PI * 2);
+          c.fillStyle = `rgba(249, 227, 158, ${(0.3 + pitch * 0.35).toFixed(2)})`;
           c.fill();
         }
       }
@@ -2543,6 +2590,13 @@
         cinemaPlayBtn.textContent = '⏸ Pause';
         cinemaScreen.classList.remove('is-hidden');
         cinemaScreen.classList.add('is-entering');
+        if (state.soundEnabled && state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
+          try {
+            ytPlayer.unMute();
+            ytPlayer.seekTo(YT_START_SECONDS, true);
+            ytPlayer.playVideo();
+          } catch (_) {}
+        }
         renderCinemaFrame(0);
       }
 
@@ -2560,6 +2614,16 @@
         state.cinema.playing = !state.cinema.playing;
         state.cinema.lastTs = performance.now();
         cinemaPlayBtn.textContent = state.cinema.playing ? '⏸ Pause' : '▶ Play';
+        if (state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
+          try {
+            if (state.cinema.playing) {
+              ytPlayer.seekTo(YT_START_SECONDS + state.cinema.elapsedSec, true);
+              ytPlayer.playVideo();
+            } else {
+              ytPlayer.pauseVideo();
+            }
+          } catch (_) {}
+        }
       });
 
       cinemaMusicBtn.addEventListener('click', () => {
