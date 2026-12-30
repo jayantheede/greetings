@@ -2361,7 +2361,7 @@
             rm.title = `Remove ${MONTHS_2026[i]} photo`;
             rm.addEventListener('click', (e) => {
               e.stopPropagation();
-              URL.revokeObjectURL(item.url);
+              if (item.url && item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
               state.uploadedImages.splice(i, 1);
               renderMonthGrid();
             });
@@ -2385,8 +2385,18 @@
           : 'Create My New Year Wish ✨';
       }
 
+      /* Preload SRavanga AI Logo with CORS-safe fallback for Canvas Video */
+      const brandLogoImg = new Image();
+      brandLogoImg.crossOrigin = 'anonymous';
+      let brandLogoReady = false;
+      brandLogoImg.onload = () => { brandLogoReady = true; };
+      brandLogoImg.onerror = () => { brandLogoReady = false; };
+      brandLogoImg.src = 'https://sravangaai.in/assets/images/sravanga-header-logo.png';
+
       function handleFiles(fileList) {
-        const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+        const files = Array.from(fileList || []).filter((f) =>
+          (f.type && f.type.startsWith('image/')) || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name || '')
+        );
         if (!files.length) return;
         const remaining = 12 - state.uploadedImages.length;
         if (remaining <= 0) {
@@ -2395,19 +2405,41 @@
         }
         const toAdd = files.slice(0, remaining);
         toAdd.forEach((file) => {
-          const url = URL.createObjectURL(file);
-          const img = new Image();
-          img.onload = () => renderMonthGrid();
-          img.src = url;
-          state.uploadedImages.push({ img, url });
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const rawImg = new Image();
+            rawImg.onload = () => {
+              // Normalize huge camera photos to max 1600px so mobile never crashes or breaks images
+              const maxDim = 1600;
+              let w = rawImg.naturalWidth || 1280;
+              let h = rawImg.naturalHeight || 720;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              const off = document.createElement('canvas');
+              off.width = w;
+              off.height = h;
+              off.getContext('2d').drawImage(rawImg, 0, 0, w, h);
+              const safeUrl = off.toDataURL('image/jpeg', 0.9);
+              const finalImg = new Image();
+              finalImg.onload = () => {
+                if (state.uploadedImages.length < 12) {
+                  state.uploadedImages.push({ img: finalImg, url: safeUrl });
+                  renderMonthGrid();
+                  if (!state.soundEnabled) MusicEngine.enable();
+                }
+              };
+              finalImg.src = safeUrl;
+            };
+            rawImg.onerror = () => showToast(`Could not load "${file.name}". Try JPG/PNG.`);
+            rawImg.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
         });
         if (files.length > remaining) {
           showToast(`Added ${toAdd.length} photos (max 12 supported).`);
-        }
-        renderMonthGrid();
-        if (state.uploadedImages.length > 0) {
-          if (!state.soundEnabled) MusicEngine.enable();
-          else MusicEngine.restartIfPlaying();
         }
       }
 
@@ -2417,7 +2449,9 @@
         photoFileInput.value = '';
       });
       clearPhotosBtn.addEventListener('click', () => {
-        state.uploadedImages.forEach((item) => URL.revokeObjectURL(item.url));
+        state.uploadedImages.forEach((item) => {
+          if (item.url && item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
+        });
         state.uploadedImages = [];
         renderMonthGrid();
       });
@@ -2436,6 +2470,88 @@
       /* =========================================================
          DYNAMIC 1:22 (82s) HIGH-RESOLUTION 2026→2027 VIDEO ENGINE
       ========================================================= */
+      function drawFilmstripTape(c, W, y, h, photos, tSec) {
+        if (!photos || photos.length === 0) return;
+        c.save();
+        // Classic 35mm dark celluloid film tape
+        c.fillStyle = 'rgba(12, 12, 16, 0.92)';
+        c.fillRect(0, y, W, h);
+        c.strokeStyle = 'rgba(239, 201, 109, 0.45)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(0, y); c.lineTo(W, y);
+        c.moveTo(0, y + h); c.lineTo(W, y + h);
+        c.stroke();
+
+        // Sprocket holes along top & bottom of film tape
+        const holeSpacing = 26;
+        const scrollX = (tSec * 70) % holeSpacing;
+        c.fillStyle = 'rgba(255, 248, 225, 0.72)';
+        for (let hx = -scrollX; hx < W + holeSpacing; hx += holeSpacing) {
+          c.fillRect(hx, y + 5, 12, 7);
+          c.fillRect(hx, y + h - 12, 12, 7);
+        }
+
+        // Timeline photo frames inside the filmstrip
+        const frameW = 132;
+        const frameH = h - 32;
+        const gap = 12;
+        const step = frameW + gap;
+        const totalStripW = photos.length * step;
+        const offset = (tSec * 70) % totalStripW;
+
+        for (let x = -offset - step; x < W + step; x += step) {
+          const idx = Math.abs(Math.round((x + offset) / step)) % photos.length;
+          const item = photos[idx];
+          c.save();
+          c.fillStyle = '#050814';
+          c.fillRect(x, y + 16, frameW, frameH);
+          c.beginPath();
+          c.rect(x, y + 16, frameW, frameH);
+          c.clip();
+          c.filter = 'sepia(0.25) contrast(1.06)';
+          drawCoverImage(c, item.img, x, y + 16, frameW, frameH, 1.02);
+          c.restore();
+
+          c.strokeStyle = 'rgba(239, 201, 109, 0.5)';
+          c.lineWidth = 1;
+          c.strokeRect(x, y + 16, frameW, frameH);
+        }
+        c.restore();
+      }
+
+      function drawBrandPillOnVideo(c, cx, cy) {
+        c.save();
+        const pillW = 360;
+        const pillH = 52;
+        const rx = cx - pillW / 2;
+        const ry = cy - pillH / 2;
+
+        c.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        c.beginPath();
+        c.roundRect(rx, ry, pillW, pillH, 26);
+        c.fill();
+        c.strokeStyle = 'rgba(239, 201, 109, 0.7)';
+        c.lineWidth = 2;
+        c.stroke();
+
+        if (brandLogoReady && brandLogoImg.naturalWidth > 0) {
+          const lh = 34;
+          const lw = (brandLogoImg.naturalWidth / brandLogoImg.naturalHeight) * lh;
+          c.drawImage(brandLogoImg, rx + 20, cy - lh / 2, Math.min(130, lw), lh);
+          c.fillStyle = '#050816';
+          c.font = '800 16px "Cinzel", Georgia, serif';
+          c.textAlign = 'left';
+          c.fillText('SRavanga AI • Jayanth', rx + 28 + Math.min(130, lw), cy + 6);
+        } else {
+          c.fillStyle = '#050816';
+          c.font = '800 18px "Cinzel", Georgia, serif';
+          c.textAlign = 'center';
+          c.fillText('SRavanga AI Smart Solutions • Jayanth', cx, cy + 6);
+        }
+        c.restore();
+      }
+
       function drawWrappedText(c, text, x, y, maxWidth, lineHeight) {
         const words = text.split(' ');
         let line = '';
@@ -2779,22 +2895,30 @@
             }
             c.restore();
           }
+          // Old Movie Filmstrip Tape scrolling timeline photos in 2026 Final Goodbye
+          if (count > 0) {
+            drawFilmstripTape(c, W, H - 150, 126, photos, tSec);
+          }
           c.save();
           c.textAlign = 'center';
           c.fillStyle = '#f9e39e';
           c.font = '600 24px "Plus Jakarta Sans", sans-serif';
-          c.fillText('FINAL GOODBYE TO AN UNFORGETTABLE CHAPTER', W / 2, H / 2 - 70);
+          c.fillText('FINAL GOODBYE TO AN UNFORGETTABLE CHAPTER', W / 2, H / 2 - 110);
           c.fillStyle = '#ffffff';
           c.font = '800 72px "Cinzel", Georgia, serif';
-          c.fillText('Thank You, 2026', W / 2, H / 2 + 12);
+          c.fillText('Thank You, 2026', W / 2, H / 2 - 28);
           c.fillStyle = 'rgba(255, 248, 225, 0.85)';
           c.font = 'italic 34px "Cormorant Garamond", Georgia, serif';
-          c.fillText('Every memory stays in our hearts forever.', W / 2, H / 2 + 68);
+          c.fillText('Every memory stays in our hearts forever.', W / 2, H / 2 + 28);
           c.restore();
         } else {
           cinemaChapterEl.textContent = '2027 Grand Greeting';
           const p = (tSec - 72) / 10;
           const fade = Math.min(1, p / 0.15);
+          // Old Movie Filmstrip Tape along top/bottom of 2027 finale
+          if (count > 0) {
+            drawFilmstripTape(c, W, 18, 92, photos, tSec);
+          }
           c.save();
           c.globalAlpha = fade;
           c.textAlign = 'center';
@@ -2804,35 +2928,34 @@
           grad.addColorStop(0.5, '#ffffff');
           grad.addColorStop(1, '#efc96d');
           c.fillStyle = grad;
-          c.font = `900 ${Math.round(92 + bass * 8)}px "Cinzel", Georgia, serif`;
-          c.fillText('2027', W / 2, 148);
+          c.font = `900 ${Math.round(84 + bass * 8)}px "Cinzel", Georgia, serif`;
+          c.fillText('2027', W / 2, 194);
 
           c.fillStyle = '#fff8e1';
-          c.font = '700 40px "Cinzel", Georgia, serif';
-          c.fillText(`Happy New Year 2027, ${state.recipientName || 'Friend'}!`, W / 2, 214);
+          c.font = '700 38px "Cinzel", Georgia, serif';
+          c.fillText(`Happy New Year 2027, ${state.recipientName || 'Friend'}!`, W / 2, 252);
 
-          c.fillStyle = 'rgba(247, 244, 235, 0.9)';
-          c.font = 'italic 27px "Cormorant Garamond", Georgia, serif';
+          c.fillStyle = 'rgba(247, 244, 235, 0.92)';
+          c.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
           const endY = drawWrappedText(
             c,
             'May this New Year bring endless happiness, beautiful opportunities, incredible success, good health and unforgettable memories into your life. May every dream you carry become a reality!',
             W / 2,
-            288,
+            314,
             W - 220,
-            40
+            36
           );
 
           c.fillStyle = '#f9e39e';
-          c.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
-          c.fillText("Here's to new beginnings, bigger dreams & a wonderful year ahead!", W / 2, endY + 56);
+          c.font = 'italic 25px "Cormorant Garamond", Georgia, serif';
+          c.fillText("Here's to new beginnings, bigger dreams & a wonderful year ahead!", W / 2, endY + 48);
 
           c.fillStyle = '#efc96d';
-          c.font = '700 22px "Cinzel", Georgia, serif';
-          c.fillText('With Warmest Wishes ❤️  •  SRavanga AI Smart Solutions  •  Jayanth', W / 2, H - 72);
-          c.fillStyle = 'rgba(235, 229, 214, 0.65)';
-          c.font = 'italic 20px "Cormorant Garamond", Georgia, serif';
-          c.fillText('"Making the future smarter, one innovation at a time."', W / 2, H - 38);
+          c.font = '700 20px "Cinzel", Georgia, serif';
+          c.fillText('With Warmest Wishes ❤️', W / 2, H - 122);
           c.restore();
+
+          drawBrandPillOnVideo(c, W / 2, H - 64);
 
           for (let i = 0; i < 28; i++) {
             const ang = (Math.PI * 2 * i) / 28 + p * 2.2;
