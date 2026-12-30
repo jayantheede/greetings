@@ -1905,6 +1905,7 @@
         let ctx = null;
         let masterGain = null;
         let analyser = null;
+        let mediaDest = null;
         let freqData = null;
         let schedulerId = null;
         let step = 0;
@@ -1965,6 +1966,10 @@
             freqData = new Uint8Array(analyser.frequencyBinCount);
             masterGain.connect(analyser);
             analyser.connect(ctx.destination);
+            if (typeof ctx.createMediaStreamDestination === 'function') {
+              mediaDest = ctx.createMediaStreamDestination();
+              masterGain.connect(mediaDest);
+            }
           }
           if (ctx.state === 'suspended') ctx.resume().catch(() => {});
           return true;
@@ -2114,6 +2119,38 @@
           },
           getTrackName(key) {
             return (TRACKS[key] || TRACKS.youtube).name;
+          },
+          getRecordingAudioStream() {
+            if (!ensureContext() || !mediaDest) return null;
+            return mediaDest.stream;
+          },
+          startSynthForRecording() {
+            stopYouTube();
+            state.soundEnabled = true;
+            if (state.config.track === 'youtube') {
+              state.config.track = 'teluguFestive';
+            }
+            if (!ensureContext()) return null;
+            const now = ctx.currentTime;
+            masterGain.gain.cancelScheduledValues(now);
+            masterGain.gain.setTargetAtTime(0.32 * state.config.volume, now, 0.25);
+            if (schedulerId) clearInterval(schedulerId);
+            step = 0;
+            const track = TRACKS[state.config.track] || TRACKS.teluguFestive;
+            const runStep = () => {
+              if (!ctx) return;
+              if (step % 4 === 0) {
+                const chordIdx = Math.floor(step / 4) % track.chords.length;
+                playSynthChord(track.chords[chordIdx], (track.tempoMs * 4) / 1000 + 0.35, track.wave);
+              }
+              if (track.beat) playDrumPulse(step % 2 === 0);
+              playArpNote(track.arp[step % track.arp.length], 0.052, 0.95);
+              step++;
+            };
+            runStep();
+            schedulerId = setInterval(runStep, track.tempoMs);
+            updateSoundUI();
+            return mediaDest ? mediaDest.stream : null;
           }
         };
       })();
@@ -2182,6 +2219,10 @@
           showToast(`Added ${toAdd.length} photos (max 12 supported).`);
         }
         renderMonthGrid();
+        if (state.uploadedImages.length > 0) {
+          if (!state.soundEnabled) MusicEngine.enable();
+          else MusicEngine.restartIfPlaying();
+        }
       }
 
       uploadPhotosBtn.addEventListener('click', () => photoFileInput.click());
@@ -2474,13 +2515,22 @@
           }
         }
 
-        // Floating golden dust in video
+        // Beat-synced golden dust & subtle music pulse in video
+        const beatPulse = state.soundEnabled ? (0.4 + 0.6 * Math.abs(Math.sin(tSec * Math.PI * 1.4))) : 0.35;
+        c.save();
+        const auraGrad = c.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.65);
+        auraGrad.addColorStop(0, `rgba(239, 201, 109, ${(0.04 * beatPulse).toFixed(3)})`);
+        auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = auraGrad;
+        c.fillRect(0, 0, W, H);
+        c.restore();
+
         for (let i = 0; i < 18; i++) {
           const sx = ((i * 197 + tSec * 38) % W);
           const sy = ((i * 113 + Math.sin(tSec + i) * 40 + H) % H);
           c.beginPath();
-          c.arc(sx, sy, 2.2, 0, Math.PI * 2);
-          c.fillStyle = 'rgba(249, 227, 158, 0.45)';
+          c.arc(sx, sy, 2.2 + beatPulse * 1.2, 0, Math.PI * 2);
+          c.fillStyle = `rgba(249, 227, 158, ${(0.35 + beatPulse * 0.25).toFixed(2)})`;
           c.fill();
         }
       }
@@ -2533,11 +2583,21 @@
           return;
         }
         try {
-          const stream = cinemaCanvas.captureStream(30);
-          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-            ? 'video/webm;codecs=vp9'
-            : 'video/webm';
-          const recorder = new MediaRecorder(stream, { mimeType: mime });
+          const prevTrack = state.config.track;
+          const videoStream = cinemaCanvas.captureStream(30);
+          const audioStream = MusicEngine.startSynthForRecording();
+          const tracks = [...videoStream.getVideoTracks()];
+          if (audioStream) {
+            audioStream.getAudioTracks().forEach((t) => tracks.push(t));
+          }
+          const combinedStream = new MediaStream(tracks);
+
+          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+            ? 'video/webm;codecs=vp9,opus'
+            : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+              ? 'video/webm;codecs=vp8,opus'
+              : 'video/webm';
+          const recorder = new MediaRecorder(combinedStream, { mimeType: mime });
           const chunks = [];
           recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
           recorder.onstop = () => {
@@ -2550,16 +2610,21 @@
             a.download = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.webm`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 4000);
-            showToast('1:22 HD Memory Video downloaded! 🎬');
+            if (prevTrack === 'youtube' && !ytFailed) {
+              state.config.track = 'youtube';
+              MusicEngine.restartIfPlaying();
+              updateSoundUI();
+            }
+            showToast('1:22 HD Video with BGM downloaded! 🎬🎶');
           };
 
           state.cinema.recording = true;
           state.cinema.elapsedSec = 0;
           state.cinema.playing = true;
           state.cinema.lastTs = performance.now();
-          cinemaDownloadBtn.textContent = '⏺ Recording 1:22 HD...';
+          cinemaDownloadBtn.textContent = '⏺ Recording 1:22 HD + BGM...';
           recorder.start();
-          showToast('Recording 1:22 HD video from start to finish...');
+          showToast('Recording 1:22 HD video with synced BGM...');
 
           const checkStop = setInterval(() => {
             if (!state.cinema.recording || state.mode !== 'cinema' || state.cinema.elapsedSec >= VIDEO_TOTAL_SEC - 0.1) {
