@@ -1586,57 +1586,16 @@
         </div>
       </div>
 
-      <!-- Pro Video Editing & 3D Field Workplace -->
-      <div id="cinema-workplace" class="cinema-workplace" aria-label="Video Editing Workplace">
-        <div class="wp-panel">
-          <div class="wp-title">🎨 High-End LUT Filter</div>
-          <div class="seg-control" id="wp-filter-select">
-            <button class="seg-btn is-active" type="button" data-vfilter="cinemaGold">Cinema Gold</button>
-            <button class="seg-btn" type="button" data-vfilter="cyberNeon">Cyber Neon</button>
-            <button class="seg-btn" type="button" data-vfilter="vividHdr">Vivid HDR</button>
-            <button class="seg-btn" type="button" data-vfilter="vintage">Royal Vintage</button>
-            <button class="seg-btn" type="button" data-vfilter="dreamy">Dreamy Soft</button>
-            <button class="seg-btn" type="button" data-vfilter="none">Original</button>
-          </div>
-        </div>
-
-        <div class="wp-panel">
-          <div class="wp-title">✨ Transition Engine</div>
-          <div class="seg-control" id="wp-trans-select">
-            <button class="seg-btn is-active" type="button" data-vtrans="auto">Unique Auto</button>
-            <button class="seg-btn" type="button" data-vtrans="whipZoom">Whip-Zoom</button>
-            <button class="seg-btn" type="button" data-vtrans="anamorphicFlare">Lens Flare</button>
-            <button class="seg-btn" type="button" data-vtrans="parallaxGlide">3D Glide</button>
-            <button class="seg-btn" type="button" data-vtrans="depthDissolve">Depth Blur</button>
-            <button class="seg-btn" type="button" data-vtrans="prismBloom">Prism Bloom</button>
-          </div>
-        </div>
-
-        <div class="wp-panel">
-          <div class="wp-title">🌌 3D Fields &amp; Cinema Framing</div>
-          <div class="toggle-row">
-            <span>Crop-Fill Screen (Zoom)</span>
-            <label class="switch"><input id="wp-fill-screen" type="checkbox" /><span class="switch-slider"></span></label>
-          </div>
-          <div class="toggle-row">
-            <span>3D Star &amp; Ring Field</span>
-            <label class="switch"><input id="wp-3d-field" type="checkbox" checked /><span class="switch-slider"></span></label>
-          </div>
-          <div class="toggle-row">
-            <span>2.39:1 Cinema Bars</span>
-            <label class="switch"><input id="wp-letterbox" type="checkbox" /><span class="switch-slider"></span></label>
-          </div>
-        </div>
-
-        <div class="wp-panel">
-          <div class="wp-title">✏ Live Slide Caption Editor</div>
-          <input id="wp-caption-input" class="wp-input" type="text" maxlength="64" placeholder="Edit current month caption..." />
-          <div class="config-label" style="margin-top:0.2rem;">
-            <span>3D Field Depth</span>
-            <span id="wp-depth-badge" class="config-value-badge">1.0x</span>
-          </div>
-          <input id="wp-depth-slider" class="luxury-range" type="range" min="0" max="20" value="10" aria-label="3D field depth" />
-        </div>
+      <!-- Auto High-End Effects & 3D Fields enabled automatically (workplace options hidden for clean cinema view) -->
+      <div id="cinema-workplace" class="cinema-workplace" style="display:none;" aria-hidden="true">
+        <div id="wp-filter-select"></div>
+        <div id="wp-trans-select"></div>
+        <input id="wp-fill-screen" type="checkbox" />
+        <input id="wp-3d-field" type="checkbox" checked />
+        <input id="wp-letterbox" type="checkbox" />
+        <input id="wp-caption-input" type="text" />
+        <span id="wp-depth-badge">1.0x</span>
+        <input id="wp-depth-slider" type="range" value="10" />
       </div>
     </section>
 
