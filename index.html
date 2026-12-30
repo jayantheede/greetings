@@ -1341,6 +1341,14 @@
   <div class="light-rays-wrap" aria-hidden="true"><div class="light-rays"></div></div>
   <div class="mouse-spotlight" aria-hidden="true"></div>
 
+  <!-- Same-Origin High-Quality MP3 BGM (Works everywhere + muxes directly into recorded 1:22 video) -->
+  <audio
+    id="bgm-mp3"
+    src="O.M%20Special%20Duty%20(From%20O.M%20Operation%20Mole)%20-%20Sai%20Abhyankkar.mp3"
+    preload="auto"
+    loop
+  ></audio>
+
   <!-- Floating YouTube Audio Mini-Player (starts at 0:22) -->
   <div id="yt-mini-dock" class="yt-mini-dock" aria-label="YouTube Audio Player">
     <div class="yt-mini-header">
@@ -1431,7 +1439,7 @@
           <span id="music-status-badge" class="config-value-badge">Off</span>
         </div>
         <div class="seg-control cols-2" id="track-selector">
-          <button class="seg-btn is-active" type="button" data-track="youtube">▶ YouTube Song (0:22)</button>
+          <button class="seg-btn is-active" type="button" data-track="youtube">🎵 O.M Special Duty (MP3)</button>
           <button class="seg-btn" type="button" data-track="teluguFestive">Telugu Festive 🎶</button>
           <button class="seg-btn" type="button" data-track="teluguMelody">Telugu Melody 🎶</button>
           <button class="seg-btn" type="button" data-track="teluguMass">Telugu Celebration 🎶</button>
@@ -2075,6 +2083,11 @@
         document.head.appendChild(tag);
       })();
 
+      const bgmMp3 = document.getElementById('bgm-mp3');
+      let mp3SourceNode = null;
+      let mp3Failed = false;
+      bgmMp3.addEventListener('error', () => { mp3Failed = true; });
+
       const MusicEngine = (() => {
         let ctx = null;
         let masterGain = null;
@@ -2087,7 +2100,7 @@
         let step = 0;
 
         const TRACKS = {
-          youtube: { name: 'YouTube Song (0:22)' },
+          youtube: { name: 'O.M Special Duty (MP3)' },
           teluguFestive: {
             name: 'Telugu Festive (Hamsadhwani)',
             tempoMs: 360,
@@ -2148,6 +2161,12 @@
             if (typeof ctx.createMediaStreamDestination === 'function') {
               mediaDest = ctx.createMediaStreamDestination();
               masterGain.connect(mediaDest);
+            }
+            if (!mp3SourceNode && bgmMp3) {
+              try {
+                mp3SourceNode = ctx.createMediaElementSource(bgmMp3);
+                mp3SourceNode.connect(masterGain);
+              } catch (_) {}
             }
           }
           if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -2211,20 +2230,48 @@
         }
 
         function stopYouTube() {
+          if (bgmMp3 && !bgmMp3.paused) {
+            try { bgmMp3.pause(); } catch (_) {}
+          }
           if (ytReady && ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
             try { ytPlayer.pauseVideo(); } catch (_) {}
           }
         }
 
-        function start() {
+        function start(seekSec = null) {
+          if (state.config.track === 'youtube' && !mp3Failed) {
+            stopSynth();
+            ensureContext();
+            const now = ctx.currentTime;
+            masterGain.gain.cancelScheduledValues(now);
+            masterGain.gain.setTargetAtTime(Math.max(0.01, state.config.volume), now, 0.08);
+            speakerGain.gain.setTargetAtTime(1, now, 0.05);
+            try {
+              const targetTime = seekSec !== null
+                ? seekSec
+                : (state.mode === 'cinema' ? YT_VIDEO_START_SECONDS : YT_START_SECONDS);
+              if (Math.abs((bgmMp3.currentTime || 0) - targetTime) > 1.2 || seekSec !== null) {
+                bgmMp3.currentTime = targetTime;
+              }
+              bgmMp3.volume = 1;
+              const p = bgmMp3.play();
+              if (p && typeof p.then === 'function') {
+                p.then(() => { state.musicStartedOnce = true; }).catch(() => {});
+              } else {
+                state.musicStartedOnce = true;
+              }
+              return;
+            } catch (_) {}
+          }
+
           if (state.config.track === 'youtube' && !ytFailed) {
             stopSynth();
             if (ytReady && ytPlayer && typeof ytPlayer.playVideo === 'function') {
               try {
                 ytPlayer.unMute();
                 ytPlayer.setVolume(Math.round(state.config.volume * 100));
-                if (!state.musicStartedOnce) {
-                  ytPlayer.seekTo(YT_START_SECONDS, true);
+                if (!state.musicStartedOnce || seekSec !== null) {
+                  ytPlayer.seekTo(seekSec !== null ? seekSec : YT_START_SECONDS, true);
                 }
                 ytPlayer.playVideo();
                 return;
@@ -2272,8 +2319,8 @@
             updateSoundUI();
             return state.soundEnabled;
           },
-          restartIfPlaying() {
-            if (state.soundEnabled) start();
+          restartIfPlaying(seekSec = null) {
+            if (state.soundEnabled) start(seekSec);
           },
           setVolume(val) {
             state.config.volume = val;
@@ -2281,7 +2328,8 @@
               try { ytPlayer.setVolume(Math.round(val * 100)); } catch (_) {}
             }
             if (ctx && masterGain && state.soundEnabled) {
-              masterGain.gain.setTargetAtTime(0.28 * val, ctx.currentTime, 0.08);
+              const mult = state.config.track === 'youtube' && !mp3Failed ? 1.0 : 0.28;
+              masterGain.gain.setTargetAtTime(mult * val, ctx.currentTime, 0.08);
             }
           },
           playBell(freq = 880) {
@@ -2289,15 +2337,23 @@
             playArpNote(freq, 0.06, 1.3);
           },
           sampleEnergy() {
-            if (!state.soundEnabled) return 0;
-            if (state.config.track === 'youtube') {
-              return 0.35 + 0.25 * Math.sin(performance.now() * 0.008);
-            }
-            if (!analyser || !freqData) return 0;
+            if (!state.soundEnabled || !analyser || !freqData) return 0;
             analyser.getByteFrequencyData(freqData);
             let sum = 0;
-            for (let i = 0; i < 8; i++) sum += freqData[i];
-            return Math.min(1, sum / (8 * 180));
+            for (let i = 0; i < 10; i++) sum += freqData[i];
+            return Math.min(1, sum / (10 * 175));
+          },
+          sampleBassAndPitch() {
+            if (!state.soundEnabled || !analyser || !freqData) return { bass: 0, pitch: 0 };
+            analyser.getByteFrequencyData(freqData);
+            let bassSum = 0;
+            for (let i = 0; i < 4; i++) bassSum += freqData[i];
+            let pitchSum = 0;
+            for (let i = 4; i < 14; i++) pitchSum += freqData[i];
+            return {
+              bass: Math.min(1, bassSum / (4 * 200)),
+              pitch: Math.min(1, pitchSum / (10 * 165))
+            };
           },
           getTrackName(key) {
             return (TRACKS[key] || TRACKS.youtube).name;
@@ -2309,7 +2365,12 @@
           startBackgroundMuxForVideo() {
             if (!ensureContext() || !mediaDest) return null;
             const now = ctx.currentTime;
-            // Mute speakers if YouTube is playing live so there is zero audio clash, while still feeding mediaDest
+            if (state.config.track === 'youtube' && !mp3Failed && mp3SourceNode) {
+              speakerGain.gain.setTargetAtTime(1, now, 0.05);
+              masterGain.gain.cancelScheduledValues(now);
+              masterGain.gain.setTargetAtTime(Math.max(0.05, state.config.volume), now, 0.08);
+              return mediaDest.stream;
+            }
             speakerGain.gain.setTargetAtTime(state.config.track === 'youtube' ? 0.0001 : 1, now, 0.05);
             masterGain.gain.cancelScheduledValues(now);
             masterGain.gain.setTargetAtTime(0.32 * state.config.volume, now, 0.15);
@@ -2657,10 +2718,8 @@
 
       function getMusicBassAndPitch(tSec) {
         if (!state.soundEnabled) return { bass: 0, pitch: 0 };
-        if (state.config.track !== 'youtube') {
-          const e = MusicEngine.sampleEnergy();
-          return { bass: e, pitch: Math.min(1, e * 1.15) };
-        }
+        const live = MusicEngine.sampleBassAndPitch();
+        if (live.bass > 0.01 || live.pitch > 0.01) return live;
         const beat = (tSec * 116) / 60;
         const bass = Math.pow(Math.max(0, Math.sin(beat * Math.PI)), 4);
         const pitch = 0.35 + 0.65 * Math.abs(Math.sin(beat * Math.PI * 0.5 + 0.6));
@@ -3175,12 +3234,16 @@
         cinemaPlayBtn.textContent = '⏸ Pause';
         cinemaScreen.classList.remove('is-hidden');
         cinemaScreen.classList.add('is-entering');
-        if (state.soundEnabled && state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
-          try {
-            ytPlayer.unMute();
-            ytPlayer.seekTo(YT_VIDEO_START_SECONDS, true);
-            ytPlayer.playVideo();
-          } catch (_) {}
+        if (state.soundEnabled && state.config.track === 'youtube') {
+          if (!mp3Failed) {
+            MusicEngine.restartIfPlaying(YT_VIDEO_START_SECONDS);
+          } else if (ytReady && ytPlayer && !ytFailed) {
+            try {
+              ytPlayer.unMute();
+              ytPlayer.seekTo(YT_VIDEO_START_SECONDS, true);
+              ytPlayer.playVideo();
+            } catch (_) {}
+          }
         }
         renderCinemaFrame(0);
         startAutoBackgroundRecording();
@@ -3201,30 +3264,30 @@
         state.cinema.playing = !state.cinema.playing;
         state.cinema.lastTs = performance.now();
         cinemaPlayBtn.textContent = state.cinema.playing ? '⏸ Pause' : '▶ Play';
-        if (state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
-          try {
-            if (state.cinema.playing) {
-              ytPlayer.seekTo(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec, true);
-              ytPlayer.playVideo();
-            } else {
-              ytPlayer.pauseVideo();
-            }
-          } catch (_) {}
+        if (state.config.track === 'youtube') {
+          if (!mp3Failed) {
+            if (state.cinema.playing) MusicEngine.restartIfPlaying(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec);
+            else bgmMp3.pause();
+          } else if (ytReady && ytPlayer && !ytFailed) {
+            try {
+              if (state.cinema.playing) {
+                ytPlayer.seekTo(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec, true);
+                ytPlayer.playVideo();
+              } else {
+                ytPlayer.pauseVideo();
+              }
+            } catch (_) {}
+          }
         }
       });
 
       cinemaMusicBtn.addEventListener('click', () => {
         MusicEngine.unlockAudioSync();
         state.config.track = 'youtube';
-        MusicEngine.enable();
-        if (ytReady && ytPlayer && !ytFailed) {
-          try {
-            ytPlayer.unMute();
-            ytPlayer.seekTo(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec, true);
-            ytPlayer.playVideo();
-          } catch (_) {}
-        }
-        showToast('Playing song from 0:01 🎵');
+        state.soundEnabled = true;
+        MusicEngine.restartIfPlaying(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec);
+        updateSoundUI();
+        showToast('Playing O.M Special Duty from 0:01 🎵');
       });
 
       cinemaScrubber.addEventListener('input', () => {
