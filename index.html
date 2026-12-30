@@ -9,8 +9,9 @@
   <meta name="description" content="A luxury interactive New Year 2027 greeting & 2026 memory video experience by SRavanga AI Smart Solutions." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SRavanga AI Smart Solutions" />
-  <meta property="og:title" content="Happy New Year 2027 ✨ — A Special Greeting For You" />
-  <meta property="og:description" content="Open your personalised 3D New Year 2027 celebration & 2026 memory experience. With warmest wishes from Jayanth, SRavanga AI Smart Solutions." />
+  <meta property="og:url" content="https://jayanth-wishes-to-family.sravangaai.in/" />
+  <meta property="og:title" content="Happy New Year 2027 ✨ — Jayanth Wishes To Family & Friends" />
+  <meta property="og:description" content="Put on your earphones! Open your personalised 3D New Year 2027 celebration & 2026 memory video by Jayanth, SRavanga AI Smart Solutions." />
   <meta property="og:image" content="https://sravangaai.in/sravanga-og-image.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Happy New Year 2027 ✨" />
@@ -1151,11 +1152,80 @@
       text-align: center;
     }
 
+    /* Earphones Confirmation Gate Overlay */
+    .earphone-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      background: radial-gradient(circle at center, rgba(13, 23, 54, 0.96) 0%, rgba(2, 4, 10, 0.99) 100%);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      transition: opacity 0.55s ease, visibility 0.55s ease;
+    }
+    .earphone-gate.is-dismissed {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .earphone-card {
+      width: min(520px, 100%);
+      border-radius: 28px;
+      padding: clamp(1.8rem, 4vw, 2.8rem);
+      text-align: center;
+      background: linear-gradient(150deg, rgba(16, 28, 66, 0.82), rgba(4, 7, 17, 0.94));
+      border: 1px solid rgba(var(--accent-rgb), 0.42);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), 0 0 40px rgba(var(--accent-rgb), 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+    .earphone-icon-ring {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 2.2rem;
+      background: rgba(var(--accent-rgb), 0.14);
+      border: 1px solid rgba(var(--accent-rgb), 0.5);
+      box-shadow: 0 0 28px rgba(var(--accent-rgb), 0.3);
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+    .earphone-warn-badge {
+      padding: 0.35rem 0.9rem;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .earphone-yt-wrap {
+      width: 200px;
+      height: 112px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(var(--accent-rgb), 0.3);
+      background: #000;
+    }
+    .earphone-detect-status {
+      font-size: 0.82rem;
+      color: var(--gold-200);
+      min-height: 1.2rem;
+    }
+
     /* Share Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 95;
+      z-index: 120;
       background: rgba(2, 4, 10, 0.72);
       backdrop-filter: blur(8px);
       display: flex;
@@ -1226,6 +1296,46 @@
   </style>
 </head>
 <body data-theme="royal">
+  <!-- Earphones Warning Gate (Plays warning voice w40zHTFj4SA until confirmed or auto-detected) -->
+  <div id="earphone-gate" class="earphone-gate" role="dialog" aria-modal="true" aria-label="Earphones Recommended">
+    <div class="earphone-card">
+      <div class="brand-lockup" style="padding:0.35rem 0.9rem;">
+        <img
+          src="https://sravangaai.in/assets/images/sravanga-header-logo.png"
+          alt="SRavanga AI Smart Solutions"
+          style="height:24px; width:auto; object-fit:contain;"
+          onerror="this.style.display='none';"
+        />
+        <span class="brand-name" style="font-size:0.8rem;">SRavanga AI Smart Solutions</span>
+      </div>
+
+      <div class="earphone-icon-ring" aria-hidden="true">🎧</div>
+      <span class="earphone-warn-badge">⚠ Audio Warning • Wear Earphones</span>
+
+      <h2 style="font-family:var(--font-display); font-size:clamp(1.35rem, 3.5vw, 1.85rem); color:var(--gold-100); line-height:1.25;">
+        Please Plug In Your Earphones
+      </h2>
+      <p style="font-family:var(--font-serif); font-size:1.12rem; color:var(--text-secondary); line-height:1.5;">
+        For the best 3D New Year 2027 celebration &amp; personalised memory video experience, please wear earphones or headphones before continuing.
+      </p>
+
+      <div class="earphone-yt-wrap" aria-label="Warning audio player">
+        <div id="yt-warn-player"></div>
+      </div>
+
+      <p id="earphone-detect-status" class="earphone-detect-status">Checking for connected earphones / headphones...</p>
+
+      <div style="display:flex; flex-direction:column; gap:0.65rem; width:100%;">
+        <button id="confirm-earphones-btn" class="btn-gold-primary" type="button">
+          <span>🎧 I've Plugged In Earphones — Enter ✨</span>
+        </button>
+        <button id="play-warning-btn" class="btn-glass" type="button">
+          <span>🔊 Play Warning Voice</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Background Canvases & Lighting -->
   <canvas id="bg-canvas" class="canvas-layer" aria-hidden="true"></canvas>
   <canvas id="fx-canvas" class="canvas-layer" aria-hidden="true"></canvas>
@@ -1573,6 +1683,7 @@
       ];
 
       const YT_VIDEO_ID = '8MDmdvlh3VU';
+      const YT_WARN_ID = 'w40zHTFj4SA';
       const YT_START_SECONDS = 22; // 0:22 sec
       const VIDEO_TOTAL_SEC = 82;  // 1:22 sec
 
@@ -1665,10 +1776,16 @@
         audioReactive: true
       };
 
+      const earphoneGate = document.getElementById('earphone-gate');
+      const confirmEarphonesBtn = document.getElementById('confirm-earphones-btn');
+      const playWarningBtn = document.getElementById('play-warning-btn');
+      const earphoneDetectStatus = document.getElementById('earphone-detect-status');
+
       const state = {
         recipientName: '',
         mode: 'welcome', // 'welcome' | 'cinema' | 'greeting'
-        soundEnabled: true,
+        earphonesConfirmed: false,
+        soundEnabled: false,
         musicStartedOnce: false,
         revealTimers: [],
         toastTimer: null,
@@ -1676,7 +1793,8 @@
         pointerX: 0,
         pointerY: 0,
         audioEnergy: 0,
-        uploadedImages: [], // Array of { img: HTMLImageElement, url: string, monthIdx: number }
+        uploadedImages: [],
+        uniqueTransitions: [],
         cinema: {
           playing: false,
           elapsedSec: 0,
@@ -1687,10 +1805,12 @@
       };
 
       /* =========================================================
-         YOUTUBE IFRAME PLAYER API (STARTS AT 0:22) + FALLBACK SYNTH
+         YOUTUBE PLAYERS: WARNING VOICE (w40zHTFj4SA) + MAIN SONG (8MDmdvlh3VU @ 0:22)
       ========================================================= */
       let ytPlayer = null;
+      let ytWarnPlayer = null;
       let ytReady = false;
+      let ytWarnReady = false;
       let ytFailed = false;
       const ytMiniDock = document.getElementById('yt-mini-dock');
       const ytMiniStatus = document.getElementById('yt-mini-status');
@@ -1701,31 +1821,113 @@
         ytMiniToggle.textContent = min ? '+' : '–';
       });
 
+      function stopWarningVoice() {
+        if (ytWarnReady && ytWarnPlayer && typeof ytWarnPlayer.stopVideo === 'function') {
+          try { ytWarnPlayer.stopVideo(); } catch (_) {}
+        }
+      }
+
+      function confirmEarphonesAndStartMusic(reasonText) {
+        if (state.earphonesConfirmed) return;
+        state.earphonesConfirmed = true;
+        stopWarningVoice();
+        earphoneGate.classList.add('is-dismissed');
+        if (reasonText) showToast(reasonText);
+        state.config.track = 'youtube';
+        MusicEngine.enable();
+      }
+
+      confirmEarphonesBtn.addEventListener('click', () => {
+        confirmEarphonesAndStartMusic('Earphones confirmed! Starting celebration music from 0:22 🎵');
+      });
+
+      playWarningBtn.addEventListener('click', () => {
+        if (ytWarnReady && ytWarnPlayer) {
+          try {
+            ytWarnPlayer.unMute();
+            ytWarnPlayer.seekTo(0, true);
+            ytWarnPlayer.playVideo();
+            return;
+          } catch (_) {}
+        }
+        if ('speechSynthesis' in window) {
+          const u = new SpeechSynthesisUtterance('Please wear your earphones or headphones before continuing.');
+          window.speechSynthesis.speak(u);
+        }
+      });
+
+      async function checkHeadphonesConnected() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+          earphoneDetectStatus.textContent = 'Plug in earphones and tap the button below to begin.';
+          return;
+        }
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const outputs = devices.filter((d) => d.kind === 'audiooutput');
+          const hasHeadphones = outputs.some((d) =>
+            /headphone|earphone|airpods|buds|headset|bluetooth|earbud/i.test(d.label || '')
+          );
+          if (hasHeadphones) {
+            earphoneDetectStatus.textContent = '✓ Earphones / Headphones detected! Entering experience...';
+            setTimeout(() => {
+              confirmEarphonesAndStartMusic('🎧 Earphones auto-detected! Music starting from 0:22 🎵');
+            }, 900);
+          } else {
+            earphoneDetectStatus.textContent = 'Waiting for earphones... Plug in or tap confirm below.';
+          }
+        } catch (_) {
+          earphoneDetectStatus.textContent = 'Plug in earphones and tap confirm below.';
+        }
+      }
+
+      if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', checkHeadphonesConnected);
+      }
+      checkHeadphonesConnected();
+
       window.onYouTubeIframeAPIReady = function () {
         if (!window.YT || !window.YT.Player) return;
-        const playerVars = {
+        const baseVars = {
           autoplay: 1,
           controls: 1,
-          start: YT_START_SECONDS,
           playsinline: 1,
           rel: 0,
           modestbranding: 1,
           enablejsapi: 1
         };
         if (window.location.protocol.startsWith('http')) {
-          playerVars.origin = window.location.origin;
-          playerVars.widget_referrer = window.location.href;
+          baseVars.origin = window.location.origin;
+          baseVars.widget_referrer = window.location.href;
         }
+
+        ytWarnPlayer = new window.YT.Player('yt-warn-player', {
+          width: '200',
+          height: '112',
+          videoId: YT_WARN_ID,
+          playerVars: { ...baseVars, loop: 1, playlist: YT_WARN_ID },
+          events: {
+            onReady: () => {
+              ytWarnReady = true;
+              if (!state.earphonesConfirmed) {
+                try {
+                  ytWarnPlayer.unMute();
+                  ytWarnPlayer.playVideo();
+                } catch (_) {}
+              }
+            }
+          }
+        });
+
         ytPlayer = new window.YT.Player('yt-player', {
           width: '240',
           height: '135',
           videoId: YT_VIDEO_ID,
-          playerVars,
+          playerVars: { ...baseVars, autoplay: 0, start: YT_START_SECONDS },
           events: {
             onReady: () => {
               ytReady = true;
               ytPlayer.setVolume(Math.round(state.config.volume * 100));
-              if (state.soundEnabled && state.config.track === 'youtube') {
+              if (state.earphonesConfirmed && state.soundEnabled && state.config.track === 'youtube') {
                 ytPlayer.unMute();
                 ytPlayer.seekTo(YT_START_SECONDS, true);
                 ytPlayer.playVideo();
@@ -1746,7 +1948,7 @@
               ytMiniStatus.textContent = '🎶 Telugu Festive Active';
               ytMiniDock.classList.add('is-minimized');
               ytMiniToggle.textContent = '+';
-              if (state.soundEnabled && state.config.track === 'youtube') {
+              if (state.earphonesConfirmed && state.soundEnabled && state.config.track === 'youtube') {
                 showToast('Playing Telugu Festive music 🎶 (Click ↗ for YouTube 0:22)');
                 state.config.track = 'teluguFestive';
                 MusicEngine.restartIfPlaying();
@@ -2080,6 +2282,65 @@
         return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
       }
 
+      /* =========================================================
+         UNIQUE PER-PERSON 10-STYLE TRANSITION GENERATOR
+      ========================================================= */
+      const TRANSITION_STYLES = [
+        'iris', 'diagonal', 'curtain', 'diamond', 'starburst',
+        'blinds', 'lightleak', 'flipslide', 'spiral', 'wave'
+      ];
+
+      function buildUniqueTransitionsForPerson(name) {
+        let seed = Date.now() & 0xffffffff;
+        for (let i = 0; i < name.length; i++) {
+          seed = ((seed << 5) - seed + name.charCodeAt(i)) | 0;
+        }
+        const pool = [...TRANSITION_STYLES];
+        const result = [];
+        for (let i = 0; i < 12; i++) {
+          seed = (seed * 1664525 + 1013904223) | 0;
+          const idx = Math.abs(seed) % pool.length;
+          result.push(pool[idx]);
+          pool.splice(idx, 1);
+          if (pool.length === 0) pool.push(...TRANSITION_STYLES);
+        }
+        return result;
+      }
+
+      function applyTransitionMask(c, style, p, W, H) {
+        const ease = 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
+        c.beginPath();
+        if (style === 'iris') {
+          c.arc(W / 2, H / 2, ease * Math.hypot(W, H) * 0.6, 0, Math.PI * 2);
+        } else if (style === 'diagonal') {
+          const x = W * 1.4 * ease;
+          c.moveTo(0, 0); c.lineTo(x, 0); c.lineTo(x - W * 0.4, H); c.lineTo(0, H); c.closePath();
+        } else if (style === 'curtain') {
+          const half = (W / 2) * ease;
+          c.rect(W / 2 - half, 0, half * 2, H);
+        } else if (style === 'diamond') {
+          const rx = W * 0.85 * ease;
+          const ry = H * 0.85 * ease;
+          c.moveTo(W / 2, H / 2 - ry); c.lineTo(W / 2 + rx, H / 2); c.lineTo(W / 2, H / 2 + ry); c.lineTo(W / 2 - rx, H / 2); c.closePath();
+        } else if (style === 'blinds') {
+          const slats = 8;
+          const sw = W / slats;
+          for (let s = 0; s < slats; s++) {
+            c.rect(s * sw, 0, sw * ease + 1, H);
+          }
+        } else if (style === 'wave') {
+          const edge = W * 1.15 * ease;
+          c.moveTo(0, 0);
+          for (let y = 0; y <= H; y += 30) {
+            c.lineTo(edge + Math.sin(y * 0.025 + ease * 6) * 45, y);
+          }
+          c.lineTo(0, H); c.closePath();
+        } else {
+          c.rect(0, 0, W, H);
+        }
+        c.clip();
+      }
+
       function drawCoverImage(ctx, img, x, y, w, h, zoom = 1, panX = 0, panY = 0) {
         if (!img || !img.complete || img.naturalWidth === 0) return;
         const iw = img.naturalWidth;
@@ -2172,30 +2433,36 @@
 
           const item = photos[idx];
           const prevItem = idx > 0 ? photos[idx - 1] : null;
-
-          // Transition styles cycling per slide
-          const transMode = idx % 4; // 0: crossfade, 1: zoom-dissolve, 2: golden-wipe, 3: slide-in
-          const transP = Math.min(1, localP / 0.22);
+          const tStyle = state.uniqueTransitions[idx % state.uniqueTransitions.length] || 'iris';
+          const transP = Math.min(1, localP / 0.28);
 
           c.save();
-          if (prevItem && localP < 0.22) {
-            c.globalAlpha = 1 - transP;
+          if (prevItem && localP < 0.28) {
+            c.globalAlpha = 1 - transP * 0.5;
             drawFitImage(c, prevItem.img, 0, 0, W, H, 1.03, -10, 0);
           }
 
-          c.globalAlpha = localP < 0.22 ? transP : localP > 0.9 ? (1 - localP) / 0.1 : 1;
+          c.save();
+          if (localP < 0.28) {
+            applyTransitionMask(c, tStyle, transP, W, H);
+            if (tStyle === 'flipslide') c.translate((1 - transP) * 110, 0);
+            if (tStyle === 'spiral') {
+              c.translate(W / 2, H / 2);
+              c.rotate((1 - transP) * 0.25);
+              c.scale(0.85 + transP * 0.15, 0.85 + transP * 0.15);
+              c.translate(-W / 2, -H / 2);
+            }
+          }
+          c.globalAlpha = localP < 0.28 ? Math.min(1, transP * 1.25) : localP > 0.9 ? (1 - localP) / 0.1 : 1;
           const kenZoom = 1.0 + localP * 0.04;
           const panX = (idx % 2 === 0 ? 1 : -1) * (localP - 0.5) * 14;
-
-          if (transMode === 2 && localP < 0.25) {
-            c.beginPath();
-            c.rect(0, 0, W * (localP / 0.25), H);
-            c.clip();
-          } else if (transMode === 3 && localP < 0.22) {
-            c.translate((1 - transP) * 90, 0);
-          }
-
           drawFitImage(c, item.img, 0, 0, W, H, kenZoom, panX, 0);
+          c.restore();
+
+          if (tStyle === 'lightleak' && localP < 0.3) {
+            c.fillStyle = `rgba(255, 232, 165, ${(1 - localP / 0.3) * 0.35})`;
+            c.fillRect(0, 0, W, H);
+          }
           c.restore();
 
           // Cinematic vignette & month lower-third
@@ -2603,6 +2870,7 @@
 
       function transitionFromWelcome(cleanName) {
         state.recipientName = cleanName;
+        state.uniqueTransitions = buildUniqueTransitionsForPerson(cleanName);
         recipientNameEl.textContent = `${cleanName}!`;
         loaderText.textContent = state.uploadedImages.length > 0
           ? 'Generating your 1:22 HD 2026 Memory Video & 2027 Wish...'
@@ -2654,8 +2922,10 @@
       /* Share Greeting — 100% Reliable Modal + Clipboard + WhatsApp + Web Share */
       function getShareUrl() {
         const displayName = state.recipientName || '';
-        if (!window.location.protocol.startsWith('http')) return 'https://sravangaai.in/';
-        const url = new URL(window.location.href);
+        const base = window.location.protocol.startsWith('http')
+          ? window.location.href
+          : 'https://jayanth-wishes-to-family.sravangaai.in/';
+        const url = new URL(base);
         if (displayName) url.searchParams.set('to', displayName);
         return url.toString();
       }
@@ -2871,10 +3141,15 @@
       renderMonthGrid();
       resizeCanvases();
       updateSoundUI();
-      MusicEngine.enable();
 
-      // Ensure music starts immediately on first user interaction if browser blocked initial autoplay
+      // Ensure music starts once earphones are confirmed, even if browser blocked initial autoplay
       const unlockMusicOnGesture = () => {
+        if (!state.earphonesConfirmed) {
+          if (ytWarnReady && ytWarnPlayer && typeof ytWarnPlayer.playVideo === 'function') {
+            try { ytWarnPlayer.unMute(); ytWarnPlayer.playVideo(); } catch (_) {}
+          }
+          return;
+        }
         if (!state.soundEnabled || state.musicStartedOnce) return;
         MusicEngine.restartIfPlaying();
       };
