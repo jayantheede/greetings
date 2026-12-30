@@ -1699,7 +1699,8 @@
           Share your 1:22 HD 2026 Goodbye → 2027 Memory Video with synced BGM!
         </p>
         <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
-          <button id="share-video-send-btn" class="btn-glass is-accent" type="button" style="flex:1;">🎬 Record &amp; Share Video</button>
+          <button id="share-wa-story-btn" class="btn-glass is-accent" type="button" style="flex:1;">🟢 Share Video to WhatsApp Story</button>
+          <button id="share-video-send-btn" class="btn-glass" type="button" style="flex:1;">🎬 Share / Download Video</button>
         </div>
       </div>
 
@@ -1804,6 +1805,7 @@
       const shareCardPreview = document.getElementById('share-card-preview');
       const shareImageSendBtn = document.getElementById('share-image-send-btn');
       const shareImageDlBtn = document.getElementById('share-image-dl-btn');
+      const shareWaStoryBtn = document.getElementById('share-wa-story-btn');
       const shareVideoSendBtn = document.getElementById('share-video-send-btn');
       const shareVideoStatus = document.getElementById('share-video-status');
 
@@ -1865,6 +1867,8 @@
         uploadedImages: [],
         uniqueTransitions: [],
         lastRecordedVideoBlob: null,
+        lastRecordedVideoExt: 'webm',
+        lastRecordedVideoMime: 'video/webm',
         cinema: {
           playing: false,
           elapsedSec: 0,
@@ -2890,11 +2894,16 @@
             if (audioStream) audioStream.getAudioTracks().forEach((t) => tracks.push(t));
           }
           const combinedStream = new MediaStream(tracks);
-          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-            ? 'video/webm;codecs=vp9,opus'
-            : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-              ? 'video/webm;codecs=vp8,opus'
-              : 'video/webm';
+          const mime = MediaRecorder.isTypeSupported('video/mp4')
+            ? 'video/mp4'
+            : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+              ? 'video/webm;codecs=vp9,opus'
+              : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+                ? 'video/webm;codecs=vp8,opus'
+                : 'video/webm';
+          const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+          state.lastRecordedVideoMime = mime.split(';')[0];
+          state.lastRecordedVideoExt = ext;
 
           activeRecorder = new MediaRecorder(combinedStream, { mimeType: mime });
           const chunks = [];
@@ -2902,7 +2911,7 @@
           activeRecorder.onstop = () => {
             state.cinema.recording = false;
             MusicEngine.stopBackgroundMuxForVideo();
-            state.lastRecordedVideoBlob = new Blob(chunks, { type: 'video/webm' });
+            state.lastRecordedVideoBlob = new Blob(chunks, { type: state.lastRecordedVideoMime });
             cinemaDownloadBtn.textContent = '⬇ Instant Download HD Video ✓';
             showToast('HD Video with BGM is ready for instant download! 🎬');
           };
@@ -3028,7 +3037,7 @@
       });
 
       cinemaDownloadBtn.addEventListener('click', () => {
-        const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.webm`;
+        const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
         if (state.lastRecordedVideoBlob) {
           triggerBlobDownload(state.lastRecordedVideoBlob, filename);
           showToast('Instant HD Video with BGM downloaded! 🎬🎶');
@@ -3494,12 +3503,53 @@
         }, 'image/png');
       });
 
+      async function shareVideoToWhatsAppStory() {
+        const text = buildShareText();
+        await copyTextReliable(text);
+
+        if (!state.lastRecordedVideoBlob) {
+          if (state.uploadedImages.length === 0) {
+            showToast('Upload up to 12 photos on the welcome screen first to create your 1:22 video!');
+            return;
+          }
+          if (state.cinema.recording && activeRecorder && activeRecorder.state === 'recording') {
+            showToast('Finalizing your 1:22 video for WhatsApp Story...');
+            activeRecorder.addEventListener('stop', () => shareVideoToWhatsAppStory(), { once: true });
+            activeRecorder.stop();
+            return;
+          }
+          shareModalBackdrop.classList.remove('is-open');
+          shareModalBackdrop.setAttribute('aria-hidden', 'true');
+          greetingScreen.classList.add('is-hidden');
+          body.classList.remove('is-greeting');
+          startCinemaPlayback();
+          showToast('Recording your 1:22 video — click Share again when done!');
+          return;
+        }
+
+        const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
+        const shared = await shareOrDownloadBlob(
+          state.lastRecordedVideoBlob,
+          filename,
+          state.lastRecordedVideoMime
+        );
+        if (shared) {
+          showToast('Select WhatsApp → My Status & paste caption! 🟢');
+        } else {
+          showToast('Video downloaded & message copied! Open WhatsApp → Status → attach video & paste 🟢');
+          window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+        }
+      }
+
+      shareWaStoryBtn.addEventListener('click', shareVideoToWhatsAppStory);
+
       shareVideoSendBtn.addEventListener('click', async () => {
         if (state.lastRecordedVideoBlob) {
+          const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
           const shared = await shareOrDownloadBlob(
             state.lastRecordedVideoBlob,
-            `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.webm`,
-            'video/webm'
+            filename,
+            state.lastRecordedVideoMime
           );
           showToast(shared ? '1:22 Video shared! 🎬' : '1:22 Video downloaded — attach & send! 🎬');
           return;
@@ -3513,7 +3563,6 @@
         greetingScreen.classList.add('is-hidden');
         body.classList.remove('is-greeting');
         startCinemaPlayback();
-        setTimeout(() => cinemaDownloadBtn.click(), 300);
       });
 
       shareBtn.addEventListener('click', async () => {
