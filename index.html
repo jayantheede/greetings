@@ -1895,6 +1895,8 @@
           elapsedSec: 0,
           lastTs: 0,
           recording: false,
+          autoDownloadOnFinish: false,
+          fullVideoRecorded: false,
           filter: 'cinemaGold',
           transOverride: 'auto',
           fillScreen: true,
@@ -3094,6 +3096,7 @@
         if (state.cinema.recording || typeof MediaRecorder === 'undefined' || !cinemaCanvas.captureStream) return;
         try {
           state.lastRecordedVideoBlob = null;
+          state.cinema.fullVideoRecorded = false;
           const videoStream = cinemaCanvas.captureStream(30);
           const tracks = [...videoStream.getVideoTracks()];
           if (externalAudioTrack) {
@@ -3118,15 +3121,28 @@
           const chunks = [];
           activeRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
           activeRecorder.onstop = () => {
+            const wasFull = state.cinema.elapsedSec >= VIDEO_TOTAL_SEC - 0.5;
             state.cinema.recording = false;
             MusicEngine.stopBackgroundMuxForVideo();
-            state.lastRecordedVideoBlob = new Blob(chunks, { type: state.lastRecordedVideoMime });
-            cinemaDownloadBtn.textContent = '⬇ Instant Download HD Video ✓';
-            showToast('HD Video with BGM is ready for instant download! 🎬');
+            if (wasFull && chunks.length > 0) {
+              state.lastRecordedVideoBlob = new Blob(chunks, { type: state.lastRecordedVideoMime });
+              state.cinema.fullVideoRecorded = true;
+              cinemaDownloadBtn.textContent = '⬇ Instant Download Full 1:22 Video ✓';
+              if (state.cinema.autoDownloadOnFinish) {
+                state.cinema.autoDownloadOnFinish = false;
+                const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
+                triggerBlobDownload(state.lastRecordedVideoBlob, filename);
+                showToast('Full 1:22 HD Video with BGM downloaded! 🎬🎶');
+              } else {
+                showToast('Full 1:22 HD Video with BGM is ready for instant download! 🎬');
+              }
+            } else {
+              cinemaDownloadBtn.textContent = '⬇ Record & Download Full 1:22 Video';
+            }
           };
 
           state.cinema.recording = true;
-          cinemaDownloadBtn.textContent = '⏺ Auto-Recording HD...';
+          cinemaDownloadBtn.textContent = '⏺ Recording Full 1:22 Video...';
           activeRecorder.start(500);
         } catch (_) {
           state.cinema.recording = false;
@@ -3263,21 +3279,20 @@
 
       cinemaDownloadBtn.addEventListener('click', () => {
         const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
-        if (state.lastRecordedVideoBlob) {
+        if (state.lastRecordedVideoBlob && state.cinema.fullVideoRecorded) {
           triggerBlobDownload(state.lastRecordedVideoBlob, filename);
-          showToast('Instant HD Video with BGM downloaded! 🎬🎶');
+          showToast('Full 1:22 HD Video with BGM downloaded! 🎬🎶');
           return;
         }
         if (state.cinema.recording && activeRecorder && activeRecorder.state === 'recording') {
-          showToast('Finalizing your instant HD video... downloading now!');
-          activeRecorder.addEventListener('stop', () => {
-            if (state.lastRecordedVideoBlob) triggerBlobDownload(state.lastRecordedVideoBlob, filename);
-          }, { once: true });
-          activeRecorder.stop();
+          state.cinema.autoDownloadOnFinish = true;
+          cinemaDownloadBtn.textContent = '⏳ Auto-Downloading at 01:22...';
+          showToast('Recording full 1:22 video — will download automatically when 01:22 finishes!');
           return;
         }
-        showToast('Starting instant HD recording...');
-        startAutoBackgroundRecording();
+        state.cinema.autoDownloadOnFinish = true;
+        startCinemaPlayback();
+        showToast('Recording full 1:22 video from 0:00 — will auto-download at 01:22!');
       });
 
       /* =========================================================
@@ -3732,23 +3747,25 @@
         const text = buildShareText();
         await copyTextReliable(text);
 
-        if (!state.lastRecordedVideoBlob) {
+        if (!state.lastRecordedVideoBlob || !state.cinema.fullVideoRecorded) {
           if (state.uploadedImages.length === 0) {
             showToast('Upload up to 12 photos on the welcome screen first to create your 1:22 video!');
             return;
           }
           if (state.cinema.recording && activeRecorder && activeRecorder.state === 'recording') {
-            showToast('Finalizing your 1:22 video for WhatsApp Story...');
-            activeRecorder.addEventListener('stop', () => shareVideoToWhatsAppStory(), { once: true });
-            activeRecorder.stop();
+            showToast('Recording full 1:22 video — will share automatically when 01:22 finishes!');
+            activeRecorder.addEventListener('stop', () => {
+              if (state.cinema.fullVideoRecorded) shareVideoToWhatsAppStory();
+            }, { once: true });
             return;
           }
           shareModalBackdrop.classList.remove('is-open');
           shareModalBackdrop.setAttribute('aria-hidden', 'true');
           greetingScreen.classList.add('is-hidden');
           body.classList.remove('is-greeting');
+          state.cinema.autoDownloadOnFinish = true;
           startCinemaPlayback();
-          showToast('Recording your 1:22 video — click Share again when done!');
+          showToast('Recording full 1:22 video — will auto-download at 01:22!');
           return;
         }
 
