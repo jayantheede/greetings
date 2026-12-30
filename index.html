@@ -809,18 +809,28 @@
       box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
     }
     #cinema-screen:fullscreen,
-    #cinema-screen:-webkit-full-screen {
+    #cinema-screen:-webkit-full-screen,
+    body.is-cinema-fullscreen #cinema-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
       max-width: 100vw;
       width: 100vw;
       height: 100dvh;
       padding: 0.75rem;
       background: #02040a;
       justify-content: center;
+      overflow-y: auto;
     }
     #cinema-screen:fullscreen .cinema-frame,
-    #cinema-screen:-webkit-full-screen .cinema-frame {
-      width: min(100vw, calc(84dvh * 16 / 9));
-      border-radius: 14px;
+    #cinema-screen:-webkit-full-screen .cinema-frame,
+    body.is-cinema-fullscreen .cinema-frame {
+      width: min(98vw, calc(82dvh * 16 / 9));
+      border-radius: 12px;
+    }
+    body.is-cinema-fullscreen .top-brand,
+    body.is-cinema-fullscreen .top-controls {
+      display: none;
     }
     #cinema-canvas {
       width: 100%;
@@ -3251,6 +3261,8 @@
 
       function finishCinemaToGreeting() {
         state.cinema.playing = false;
+        body.classList.remove('is-cinema-fullscreen');
+        updateFullscreenBtnUI();
         stopAutoBackgroundRecording();
         cinemaScreen.classList.add('is-exiting');
         setTimeout(() => {
@@ -3296,15 +3308,40 @@
         renderCinemaFrame(state.cinema.elapsedSec);
       });
 
+      function updateFullscreenBtnUI() {
+        const isFs = body.classList.contains('is-cinema-fullscreen') || !!(document.fullscreenElement || document.webkitFullscreenElement);
+        cinemaFullscreenBtn.textContent = isFs ? '✕ Exit Full Screen' : '⛶ Full Screen';
+      }
+
       cinemaFullscreenBtn.addEventListener('click', () => {
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-        if (!fsEl) {
-          const req = cinemaScreen.requestFullscreen || cinemaScreen.webkitRequestFullscreen;
-          if (req) req.call(cinemaScreen).catch(() => {});
-        } else {
-          const exit = document.exitFullscreen || document.webkitExitFullscreen;
-          if (exit) exit.call(document).catch(() => {});
-        }
+        const entering = !body.classList.contains('is-cinema-fullscreen');
+        body.classList.toggle('is-cinema-fullscreen', entering);
+        updateFullscreenBtnUI();
+
+        try {
+          const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+          if (entering && !fsEl) {
+            const req = cinemaScreen.requestFullscreen || cinemaScreen.webkitRequestFullscreen;
+            if (req) {
+              const p = req.call(cinemaScreen);
+              if (p && p.catch) p.catch(() => {});
+            }
+          } else if (!entering && fsEl) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) {
+              const p = exit.call(document);
+              if (p && p.catch) p.catch(() => {});
+            }
+          }
+        } catch (_) {}
+      });
+
+      ['fullscreenchange', 'webkitfullscreenchange'].forEach((evt) => {
+        document.addEventListener(evt, () => {
+          const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+          if (!fsEl) body.classList.remove('is-cinema-fullscreen');
+          updateFullscreenBtnUI();
+        });
       });
 
       cinemaSkipBtn.addEventListener('click', finishCinemaToGreeting);
