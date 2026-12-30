@@ -1666,6 +1666,7 @@
         <div id="actions-bar" class="actions-bar">
           <button id="replay-btn" class="btn-glass is-accent" type="button">↺ Replay Animation</button>
           <button id="watch-video-btn" class="btn-glass" type="button" style="display:none;">🎬 Replay 1:22 Memory Video</button>
+          <button id="download-btn" class="btn-glass" type="button">⬇ Download Image / Video</button>
           <button id="another-btn" class="btn-glass" type="button">✦ Create Another Wish</button>
           <button id="share-btn" class="btn-glass is-accent" type="button">↗ Share Greeting</button>
         </div>
@@ -1806,6 +1807,7 @@
 
       const replayBtn = document.getElementById('replay-btn');
       const watchVideoBtn = document.getElementById('watch-video-btn');
+      const downloadBtn = document.getElementById('download-btn');
       const anotherBtn = document.getElementById('another-btn');
       const shareBtn = document.getElementById('share-btn');
       const soundToggle = document.getElementById('sound-toggle');
@@ -3149,7 +3151,8 @@
 
           state.cinema.recording = true;
           cinemaDownloadBtn.textContent = '⏺ Recording Full 1:22 Video...';
-          activeRecorder.start(500);
+          // Start without timeslice so MP4/WebM muxes the full 1:22 container cleanly (fixes 0:01 truncation)
+          activeRecorder.start();
         } catch (_) {
           state.cinema.recording = false;
         }
@@ -3813,21 +3816,36 @@
         startCinemaPlayback();
       });
 
-      shareBtn.addEventListener('click', async () => {
+      function openShareOrDownloadModal(defaultTab = 'image') {
         const text = buildShareText();
         sharePreviewBox.value = text;
         whatsappShareLink.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
         nativeShareBtn.style.display = (navigator.share && window.location.protocol.startsWith('http')) ? 'inline-flex' : 'none';
         renderShareGreetingCard();
-        shareVideoStatus.textContent = state.lastRecordedVideoBlob
-          ? 'Your 1:22 HD Memory Video with BGM is ready to share!'
+        shareVideoStatus.textContent = (state.lastRecordedVideoBlob && state.cinema.fullVideoRecorded)
+          ? `Your full 1:22 HD Memory Video (.${state.lastRecordedVideoExt}) with BGM is ready!`
           : state.uploadedImages.length > 0
-            ? 'Click below to record & share your 1:22 HD Memory Video with BGM.'
-            : 'No photos uploaded yet — upload up to 12 photos on the welcome screen for the 1:22 video, or share the Wishes Greeting Image!';
+            ? 'Click below to record & download/share your full 1:22 HD Memory Video with BGM.'
+            : 'No photos uploaded yet — upload up to 12 photos on the welcome screen for the 1:22 video, or download the Wishes Greeting Image!';
+
+        document.querySelectorAll('#share-mode-tabs .seg-btn').forEach((b) =>
+          b.classList.toggle('is-active', b.dataset.shareMode === defaultTab)
+        );
+        shareImagePanel.style.display = defaultTab === 'image' ? 'flex' : 'none';
+        shareVideoPanel.style.display = defaultTab === 'video' ? 'flex' : 'none';
+
         shareModalBackdrop.classList.add('is-open');
         shareModalBackdrop.setAttribute('aria-hidden', 'false');
+      }
 
-        const copied = await copyTextReliable(text);
+      downloadBtn.addEventListener('click', () => {
+        openShareOrDownloadModal(state.uploadedImages.length > 0 ? 'video' : 'image');
+        showToast('Choose Wishes Image (.png) or Full 1:22 Video to download ⬇');
+      });
+
+      shareBtn.addEventListener('click', async () => {
+        openShareOrDownloadModal('image');
+        const copied = await copyTextReliable(buildShareText());
         if (copied) showToast('Choose Wishes Image or 1:22 Video to share ✨');
       });
 
