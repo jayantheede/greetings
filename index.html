@@ -216,69 +216,20 @@
     }
     @keyframes rotateRays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-    /* Sleek Floating YouTube Mini-Player (Visible >=200px so browsers & YT allow audio) */
+    /* Background YouTube Audio Host (valid 200x112 size for YouTube API, invisible to user) */
     .yt-mini-dock {
       position: fixed;
-      bottom: 1rem;
-      right: 1rem;
-      z-index: 56;
-      width: 240px;
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid rgba(var(--accent-rgb), 0.35);
-      background: rgba(6, 11, 26, 0.9);
-      backdrop-filter: blur(14px);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
-      transition: transform 0.3s ease, opacity 0.3s ease;
-    }
-    .yt-mini-dock.is-minimized {
-      width: 195px;
-    }
-    .yt-mini-dock.is-minimized .yt-frame-wrap {
-      height: 0;
-      opacity: 0;
+      bottom: 0;
+      right: 0;
+      z-index: -1;
+      width: 200px;
+      height: 112px;
+      opacity: 0.001;
       pointer-events: none;
+      overflow: hidden;
     }
-    .yt-mini-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.42rem 0.65rem;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--gold-200);
-      border-bottom: 1px solid rgba(var(--accent-rgb), 0.16);
-    }
-    .yt-mini-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-    }
-    .yt-mini-btn {
-      background: rgba(255, 255, 255, 0.08);
-      border: none;
-      color: var(--gold-200);
-      border-radius: 6px;
-      padding: 2px 6px;
-      font-size: 0.7rem;
-      cursor: pointer;
-    }
-    .yt-frame-wrap {
-      width: 240px;
-      height: 135px;
-      position: relative;
-      transition: height 0.25s ease, opacity 0.25s ease;
-    }
-    .yt-frame-wrap iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-    }
-    @media (max-width: 640px) {
-      .yt-mini-dock { width: 200px; bottom: 0.65rem; right: 0.65rem; }
-      .yt-frame-wrap { width: 200px; height: 112px; }
-    }
+    .yt-mini-header { display: none; }
+    .yt-frame-wrap { width: 200px; height: 112px; }
 
     /* Top-Left Official SRavanga AI Brand Badge (Pearl-White Backdrop so dark-ink PNG logo is crystal clear) */
     .top-brand {
@@ -1208,12 +1159,14 @@
       text-transform: uppercase;
     }
     .earphone-yt-wrap {
+      position: fixed;
+      bottom: 0;
+      left: 0;
       width: 200px;
       height: 112px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid rgba(var(--accent-rgb), 0.3);
-      background: #000;
+      opacity: 0.001;
+      pointer-events: none;
+      z-index: -1;
     }
     .earphone-detect-status {
       font-size: 0.82rem;
@@ -1319,7 +1272,7 @@
         For the best 3D New Year 2027 celebration &amp; personalised memory video experience, please wear earphones or headphones before continuing.
       </p>
 
-      <div class="earphone-yt-wrap" aria-label="Warning audio player">
+      <div class="earphone-yt-wrap" aria-hidden="true">
         <div id="yt-warn-player"></div>
       </div>
 
@@ -1328,9 +1281,6 @@
       <div style="display:flex; flex-direction:column; gap:0.65rem; width:100%;">
         <button id="confirm-earphones-btn" class="btn-gold-primary" type="button">
           <span>🎧 I've Plugged In Earphones — Enter ✨</span>
-        </button>
-        <button id="play-warning-btn" class="btn-glass" type="button">
-          <span>🔊 Play Warning Voice</span>
         </button>
       </div>
     </div>
@@ -1778,7 +1728,6 @@
 
       const earphoneGate = document.getElementById('earphone-gate');
       const confirmEarphonesBtn = document.getElementById('confirm-earphones-btn');
-      const playWarningBtn = document.getElementById('play-warning-btn');
       const earphoneDetectStatus = document.getElementById('earphone-detect-status');
 
       const state = {
@@ -1839,21 +1788,6 @@
 
       confirmEarphonesBtn.addEventListener('click', () => {
         confirmEarphonesAndStartMusic('Earphones confirmed! Starting celebration music from 0:22 🎵');
-      });
-
-      playWarningBtn.addEventListener('click', () => {
-        if (ytWarnReady && ytWarnPlayer) {
-          try {
-            ytWarnPlayer.unMute();
-            ytWarnPlayer.seekTo(0, true);
-            ytWarnPlayer.playVideo();
-            return;
-          } catch (_) {}
-        }
-        if ('speechSynthesis' in window) {
-          const u = new SpeechSynthesisUtterance('Please wear your earphones or headphones before continuing.');
-          window.speechSynthesis.speak(u);
-        }
       });
 
       async function checkHeadphonesConnected() {
