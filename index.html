@@ -1597,8 +1597,8 @@
         <div class="wp-panel">
           <div class="wp-title">🌌 3D Fields &amp; Cinema Framing</div>
           <div class="toggle-row">
-            <span>Fill Full Screen Photos</span>
-            <label class="switch"><input id="wp-fill-screen" type="checkbox" checked /><span class="switch-slider"></span></label>
+            <span>Crop-Fill Screen (Zoom)</span>
+            <label class="switch"><input id="wp-fill-screen" type="checkbox" /><span class="switch-slider"></span></label>
           </div>
           <div class="toggle-row">
             <span>3D Star &amp; Ring Field</span>
@@ -1899,7 +1899,7 @@
           fullVideoRecorded: false,
           filter: 'cinemaGold',
           transOverride: 'auto',
-          fillScreen: true,
+          fillScreen: false,
           enable3DField: true,
           letterbox: false,
           depthMult: 1.0,
@@ -2731,7 +2731,8 @@
         const dw = iw * scale;
         const dh = ih * scale;
         const dx = x + (w - dw) / 2 + panX;
-        const dy = y + (h - dh) / 2 + panY;
+        // Bias vertical framing toward upper third (0.22) so heads/faces stay in frame
+        const dy = y + (h - dh) * 0.22 + panY;
         ctx.drawImage(img, dx, dy, dw, dh);
       }
 
