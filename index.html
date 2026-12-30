@@ -1511,8 +1511,9 @@
         <div class="cinema-controls-row">
           <div class="cinema-btn-group">
             <button id="cinema-play-btn" class="btn-glass is-accent" type="button">⏸ Pause</button>
-            <button id="cinema-music-btn" class="btn-glass" type="button">🎵 Play Song (0:22)</button>
-            <button id="cinema-download-btn" class="btn-glass" type="button">⬇ Record &amp; Download Video</button>
+            <button id="cinema-music-btn" class="btn-glass" type="button">🎵 Play Song (0:01)</button>
+            <button id="cinema-yt-rec-btn" class="btn-glass" type="button" title="Capture live YouTube tab audio into the downloaded video">🎙 Capture YT Audio</button>
+            <button id="cinema-download-btn" class="btn-glass" type="button">⬇ Instant Download HD Video</button>
           </div>
           <button id="cinema-skip-btn" class="btn-glass is-accent" type="button">Continue to 2027 Greeting →</button>
         </div>
@@ -1690,6 +1691,7 @@
       const cinemaChapterEl = document.getElementById('cinema-chapter');
       const cinemaPlayBtn = document.getElementById('cinema-play-btn');
       const cinemaMusicBtn = document.getElementById('cinema-music-btn');
+      const cinemaYtRecBtn = document.getElementById('cinema-yt-rec-btn');
       const cinemaDownloadBtn = document.getElementById('cinema-download-btn');
       const cinemaSkipBtn = document.getElementById('cinema-skip-btn');
 
@@ -2693,14 +2695,18 @@
         setTimeout(() => URL.revokeObjectURL(url), 4000);
       }
 
-      function startAutoBackgroundRecording() {
+      function startAutoBackgroundRecording(externalAudioTrack = null) {
         if (state.cinema.recording || typeof MediaRecorder === 'undefined' || !cinemaCanvas.captureStream) return;
         try {
           state.lastRecordedVideoBlob = null;
           const videoStream = cinemaCanvas.captureStream(30);
-          const audioStream = MusicEngine.startBackgroundMuxForVideo();
           const tracks = [...videoStream.getVideoTracks()];
-          if (audioStream) audioStream.getAudioTracks().forEach((t) => tracks.push(t));
+          if (externalAudioTrack) {
+            tracks.push(externalAudioTrack);
+          } else {
+            const audioStream = MusicEngine.startBackgroundMuxForVideo();
+            if (audioStream) audioStream.getAudioTracks().forEach((t) => tracks.push(t));
+          }
           const combinedStream = new MediaStream(tracks);
           const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
             ? 'video/webm;codecs=vp9,opus'
@@ -2782,7 +2788,50 @@
       cinemaMusicBtn.addEventListener('click', () => {
         state.config.track = 'youtube';
         MusicEngine.enable();
-        showToast('Playing song from 0:22 🎵');
+        if (ytReady && ytPlayer && !ytFailed) {
+          try {
+            ytPlayer.unMute();
+            ytPlayer.seekTo(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec, true);
+            ytPlayer.playVideo();
+          } catch (_) {}
+        }
+        showToast('Playing YouTube song from 0:01 🎵');
+      });
+
+      cinemaYtRecBtn.addEventListener('click', async () => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          showToast('Tab audio capture is only supported on desktop Chrome/Edge.');
+          return;
+        }
+        try {
+          showToast('Select "This Tab" and enable "Share tab audio" to record YouTube audio!');
+          const displayStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { displaySurface: 'browser' },
+            audio: true,
+            preferCurrentTab: true
+          });
+          // Keep only the tab audio track; discard extra screen video track
+          displayStream.getVideoTracks().forEach((vt) => vt.stop());
+          const ytAudioTrack = displayStream.getAudioTracks()[0];
+          if (!ytAudioTrack) {
+            showToast('No tab audio shared — using built-in BGM instead.');
+            return;
+          }
+          stopAutoBackgroundRecording();
+          state.cinema.elapsedSec = 0;
+          state.cinema.playing = true;
+          state.cinema.lastTs = performance.now();
+          if (ytReady && ytPlayer && !ytFailed) {
+            ytPlayer.unMute();
+            ytPlayer.seekTo(YT_VIDEO_START_SECONDS, true);
+            ytPlayer.playVideo();
+          }
+          startAutoBackgroundRecording(ytAudioTrack);
+          ytAudioTrack.addEventListener('ended', () => stopAutoBackgroundRecording(), { once: true });
+          showToast('Recording 1:22 HD Video with LIVE YouTube Audio! 🎙🎬');
+        } catch (_) {
+          showToast('Tab audio capture cancelled — auto-recording continues with built-in BGM.');
+        }
       });
 
       cinemaScrubber.addEventListener('input', () => {
