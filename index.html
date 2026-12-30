@@ -2326,11 +2326,11 @@
       }
 
       /* =========================================================
-         UNIQUE PER-PERSON 10-STYLE TRANSITION GENERATOR
+         HIGH-END CINEMA TRANSITION ENGINE (PER-PERSON UNIQUE)
       ========================================================= */
       const TRANSITION_STYLES = [
-        'iris', 'diagonal', 'curtain', 'diamond', 'starburst',
-        'blinds', 'lightleak', 'flipslide', 'spiral', 'wave'
+        'whipZoom', 'anamorphicFlare', 'depthDissolve',
+        'parallaxGlide', 'goldenIrisGlow', 'prismBloom'
       ];
 
       function buildUniqueTransitionsForPerson(name) {
@@ -2350,38 +2350,30 @@
         return result;
       }
 
-      function applyTransitionMask(c, style, p, W, H) {
-        const ease = 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
-        c.beginPath();
-        if (style === 'iris') {
-          c.arc(W / 2, H / 2, ease * Math.hypot(W, H) * 0.6, 0, Math.PI * 2);
-        } else if (style === 'diagonal') {
-          const x = W * 1.4 * ease;
-          c.moveTo(0, 0); c.lineTo(x, 0); c.lineTo(x - W * 0.4, H); c.lineTo(0, H); c.closePath();
-        } else if (style === 'curtain') {
-          const half = (W / 2) * ease;
-          c.rect(W / 2 - half, 0, half * 2, H);
-        } else if (style === 'diamond') {
-          const rx = W * 0.85 * ease;
-          const ry = H * 0.85 * ease;
-          c.moveTo(W / 2, H / 2 - ry); c.lineTo(W / 2 + rx, H / 2); c.lineTo(W / 2, H / 2 + ry); c.lineTo(W / 2 - rx, H / 2); c.closePath();
-        } else if (style === 'blinds') {
-          const slats = 8;
-          const sw = W / slats;
-          for (let s = 0; s < slats; s++) {
-            c.rect(s * sw, 0, sw * ease + 1, H);
-          }
-        } else if (style === 'wave') {
-          const edge = W * 1.15 * ease;
-          c.moveTo(0, 0);
-          for (let y = 0; y <= H; y += 30) {
-            c.lineTo(edge + Math.sin(y * 0.025 + ease * 6) * 45, y);
-          }
-          c.lineTo(0, H); c.closePath();
-        } else {
-          c.rect(0, 0, W, H);
-        }
-        c.clip();
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function drawAnamorphicFlare(c, W, H, intensity, xPos) {
+        if (intensity <= 0.01) return;
+        c.save();
+        c.globalCompositeOperation = 'screen';
+        const grad = c.createRadialGradient(xPos, H * 0.5, 4, xPos, H * 0.5, W * 0.45);
+        grad.addColorStop(0, `rgba(255, 248, 225, ${(0.55 * intensity).toFixed(3)})`);
+        grad.addColorStop(0.25, `rgba(239, 201, 109, ${(0.28 * intensity).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, W, H);
+
+        // Horizontal cinema streak
+        const streak = c.createLinearGradient(0, H * 0.5, W, H * 0.5);
+        streak.addColorStop(0, 'rgba(239, 201, 109, 0)');
+        streak.addColorStop(0.5, `rgba(255, 244, 207, ${(0.42 * intensity).toFixed(3)})`);
+        streak.addColorStop(1, 'rgba(239, 201, 109, 0)');
+        c.fillStyle = streak;
+        c.fillRect(0, H * 0.495, W, H * 0.012);
+        c.restore();
       }
 
       function drawCoverImage(ctx, img, x, y, w, h, zoom = 1, panX = 0, panY = 0) {
@@ -2478,47 +2470,82 @@
 
           const item = photos[idx];
           const prevItem = idx > 0 ? photos[idx - 1] : null;
-          const tStyle = state.uniqueTransitions[idx % state.uniqueTransitions.length] || 'iris';
-          const transP = Math.min(1, localP / 0.28);
+          const tStyle = state.uniqueTransitions[idx % state.uniqueTransitions.length] || 'whipZoom';
+          const transWindow = 0.34;
+          const inTrans = localP < transWindow;
+          const rawP = inTrans ? localP / transWindow : 1;
+          const e = easeInOutCubic(rawP);
 
           c.save();
-          if (prevItem && localP < 0.28) {
-            c.globalAlpha = 1 - transP * 0.5;
-            drawFitImage(c, prevItem.img, 0, 0, W, H, 1.03, -10, 0);
+
+          // 1. Smoothly animated outgoing photo (soft blur + drift + fade)
+          if (prevItem && inTrans) {
+            c.save();
+            c.globalAlpha = 1 - e;
+            const outBlur = e * 14;
+            let outZoom = 1.04;
+            let outPanX = 0;
+            if (tStyle === 'whipZoom') outZoom = 1.04 + e * 0.22;
+            else if (tStyle === 'parallaxGlide') outPanX = -e * 120;
+            else if (tStyle === 'depthDissolve') outZoom = 1.04 - e * 0.08;
+            if (outBlur > 0.5) c.filter = `blur(${outBlur.toFixed(1)}px)`;
+            drawFitImage(c, prevItem.img, 0, 0, W, H, outZoom, outPanX, 0);
+            c.restore();
           }
 
+          // 2. High-end incoming photo with blur-to-sharp & motion ease
           c.save();
-          if (localP < 0.28) {
-            applyTransitionMask(c, tStyle, transP, W, H);
-            if (tStyle === 'flipslide') c.translate((1 - transP) * 110, 0);
-            if (tStyle === 'spiral') {
-              c.translate(W / 2, H / 2);
-              c.rotate((1 - transP) * 0.25);
-              c.scale(0.85 + transP * 0.15, 0.85 + transP * 0.15);
-              c.translate(-W / 2, -H / 2);
+          const kenZoom = 1.0 + localP * 0.045 + bass * 0.02;
+          const kenPanX = (idx % 2 === 0 ? 1 : -1) * (localP - 0.5) * 16;
+          let inZoom = kenZoom;
+          let inPanX = kenPanX;
+          let inBlur = inTrans ? (1 - e) * 12 : 0;
+          let brightness = 1;
+
+          if (inTrans) {
+            if (tStyle === 'whipZoom') {
+              inZoom = kenZoom + (1 - e) * 0.22;
+            } else if (tStyle === 'parallaxGlide') {
+              inPanX = kenPanX + (1 - e) * 140;
+            } else if (tStyle === 'depthDissolve') {
+              inZoom = kenZoom - (1 - e) * 0.08;
+            } else if (tStyle === 'prismBloom') {
+              brightness = 1 + Math.sin(e * Math.PI) * 0.45;
+              inZoom = kenZoom + (1 - e) * 0.06;
+            } else if (tStyle === 'goldenIrisGlow') {
+              inZoom = kenZoom + (1 - e) * 0.1;
             }
           }
-          c.globalAlpha = localP < 0.28 ? Math.min(1, transP * 1.25) : localP > 0.9 ? (1 - localP) / 0.1 : 1;
-          const kenZoom = 1.0 + localP * 0.04 + bass * 0.025;
-          const panX = (idx % 2 === 0 ? 1 : -1) * (localP - 0.5) * 14;
-          drawFitImage(c, item.img, 0, 0, W, H, kenZoom, panX, 0);
-          c.restore();
 
-          if ((tStyle === 'lightleak' && localP < 0.3) || bass > 0.82) {
-            const flare = tStyle === 'lightleak' && localP < 0.3 ? (1 - localP / 0.3) * 0.32 : (bass - 0.82) * 0.45;
-            c.fillStyle = `rgba(255, 232, 165, ${flare.toFixed(3)})`;
-            c.fillRect(0, 0, W, H);
+          const endFade = localP > 0.92 ? (1 - localP) / 0.08 : 1;
+          c.globalAlpha = (inTrans ? e : 1) * endFade;
+          if (inBlur > 0.4 || brightness > 1.02) {
+            c.filter = `blur(${inBlur.toFixed(1)}px) brightness(${brightness.toFixed(2)})`;
           }
+          drawFitImage(c, item.img, 0, 0, W, H, inZoom, inPanX, 0);
           c.restore();
 
-          const vig = c.createLinearGradient(0, H * 0.55, 0, H);
-          vig.addColorStop(0, 'rgba(2, 4, 10, 0)');
-          vig.addColorStop(1, 'rgba(2, 4, 10, 0.88)');
-          c.fillStyle = vig;
-          c.fillRect(0, H * 0.55, W, H * 0.45);
+          // 3. Cinema anamorphic light flare & bass glow peak
+          if (inTrans && (tStyle === 'anamorphicFlare' || tStyle === 'goldenIrisGlow' || tStyle === 'prismBloom')) {
+            const bell = Math.sin(rawP * Math.PI);
+            drawAnamorphicFlare(c, W, H, bell * 0.85, W * (0.2 + rawP * 0.6));
+          } else if (bass > 0.84) {
+            drawAnamorphicFlare(c, W, H, (bass - 0.84) * 1.4, W * 0.5);
+          }
 
+          c.restore();
+
+          const vig = c.createLinearGradient(0, H * 0.58, 0, H);
+          vig.addColorStop(0, 'rgba(2, 4, 10, 0)');
+          vig.addColorStop(1, 'rgba(2, 4, 10, 0.9)');
+          c.fillStyle = vig;
+          c.fillRect(0, H * 0.58, W, H * 0.42);
+
+          const textAlpha = inTrans ? Math.max(0, (rawP - 0.35) / 0.65) : 1;
           c.save();
-          c.fillStyle = `rgba(239, 201, 109, ${(0.82 + pitch * 0.18).toFixed(2)})`;
+          c.globalAlpha = textAlpha;
+          c.translate(0, (1 - textAlpha) * 14);
+          c.fillStyle = `rgba(239, 201, 109, ${(0.84 + pitch * 0.16).toFixed(2)})`;
           c.font = '700 24px "Cinzel", Georgia, serif';
           c.fillText(MONTH_FULL_2026[monthIdx].toUpperCase(), 64, H - 88);
           c.fillStyle = '#fff8e1';
