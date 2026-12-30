@@ -1871,10 +1871,15 @@
               if (ev.data === window.YT.PlayerState.PLAYING) {
                 state.musicStartedOnce = true;
                 ytMiniStatus.textContent = '🎵 YouTube Audio Playing';
-                ytMiniDock.classList.add('is-minimized');
-                ytMiniToggle.textContent = '+';
               } else if (ev.data === window.YT.PlayerState.PAUSED) {
                 ytMiniStatus.textContent = '⏸ Paused (0:22)';
+              } else if (ev.data === window.YT.PlayerState.ENDED) {
+                if (state.soundEnabled && state.config.track === 'youtube') {
+                  try {
+                    ytPlayer.seekTo(YT_START_SECONDS, true);
+                    ytPlayer.playVideo();
+                  } catch (_) {}
+                }
               }
             },
             onError: () => {
@@ -2928,6 +2933,14 @@
         greetingScreen.classList.add('is-entering');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         playGreetingReveal();
+        if (state.soundEnabled && state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
+          try {
+            if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) {
+              ytPlayer.unMute();
+              ytPlayer.playVideo();
+            }
+          } catch (_) {}
+        }
         MusicEngine.playBell(1046.5);
       }
 
