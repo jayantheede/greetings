@@ -1942,10 +1942,12 @@
       const MusicEngine = (() => {
         let ctx = null;
         let masterGain = null;
+        let speakerGain = null;
         let analyser = null;
         let mediaDest = null;
         let freqData = null;
         let schedulerId = null;
+        let recSchedulerId = null;
         let step = 0;
 
         const TRACKS = {
@@ -1999,11 +2001,14 @@
             ctx = new AudioCtx();
             masterGain = ctx.createGain();
             masterGain.gain.value = 0.0001;
+            speakerGain = ctx.createGain();
+            speakerGain.gain.value = 1;
             analyser = ctx.createAnalyser();
             analyser.fftSize = 64;
             freqData = new Uint8Array(analyser.frequencyBinCount);
             masterGain.connect(analyser);
-            analyser.connect(ctx.destination);
+            analyser.connect(speakerGain);
+            speakerGain.connect(ctx.destination);
             if (typeof ctx.createMediaStreamDestination === 'function') {
               mediaDest = ctx.createMediaStreamDestination();
               masterGain.connect(mediaDest);
@@ -2161,6 +2166,36 @@
           getRecordingAudioStream() {
             if (!ensureContext() || !mediaDest) return null;
             return mediaDest.stream;
+          },
+          startBackgroundMuxForVideo() {
+            if (!ensureContext() || !mediaDest) return null;
+            const now = ctx.currentTime;
+            // Mute speakers if YouTube is playing live so there is zero audio clash, while still feeding mediaDest
+            speakerGain.gain.setTargetAtTime(state.config.track === 'youtube' ? 0.0001 : 1, now, 0.05);
+            masterGain.gain.cancelScheduledValues(now);
+            masterGain.gain.setTargetAtTime(0.32 * state.config.volume, now, 0.15);
+            if (recSchedulerId) clearInterval(recSchedulerId);
+            const muxTrack = TRACKS[state.config.track === 'youtube' ? 'teluguFestive' : state.config.track] || TRACKS.teluguFestive;
+            let rStep = 0;
+            const runMux = () => {
+              if (!ctx || !state.cinema.recording) return;
+              if (rStep % 4 === 0) {
+                const chordIdx = Math.floor(rStep / 4) % muxTrack.chords.length;
+                playSynthChord(muxTrack.chords[chordIdx], (muxTrack.tempoMs * 4) / 1000 + 0.35, muxTrack.wave);
+              }
+              if (muxTrack.beat) playDrumPulse(rStep % 2 === 0);
+              playArpNote(muxTrack.arp[rStep % muxTrack.arp.length], 0.05, 0.95);
+              rStep++;
+            };
+            runMux();
+            recSchedulerId = setInterval(runMux, muxTrack.tempoMs);
+            return mediaDest.stream;
+          },
+          stopBackgroundMuxForVideo() {
+            if (recSchedulerId) { clearInterval(recSchedulerId); recSchedulerId = null; }
+            if (ctx && speakerGain) {
+              speakerGain.gain.setTargetAtTime(1, ctx.currentTime, 0.1);
+            }
           },
           startSynthForRecording() {
             stopYouTube();
@@ -2647,6 +2682,57 @@
         }
       }
 
+      let activeRecorder = null;
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      function startAutoBackgroundRecording() {
+        if (state.cinema.recording || typeof MediaRecorder === 'undefined' || !cinemaCanvas.captureStream) return;
+        try {
+          state.lastRecordedVideoBlob = null;
+          const videoStream = cinemaCanvas.captureStream(30);
+          const audioStream = MusicEngine.startBackgroundMuxForVideo();
+          const tracks = [...videoStream.getVideoTracks()];
+          if (audioStream) audioStream.getAudioTracks().forEach((t) => tracks.push(t));
+          const combinedStream = new MediaStream(tracks);
+          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+            ? 'video/webm;codecs=vp9,opus'
+            : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+              ? 'video/webm;codecs=vp8,opus'
+              : 'video/webm';
+
+          activeRecorder = new MediaRecorder(combinedStream, { mimeType: mime });
+          const chunks = [];
+          activeRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+          activeRecorder.onstop = () => {
+            state.cinema.recording = false;
+            MusicEngine.stopBackgroundMuxForVideo();
+            state.lastRecordedVideoBlob = new Blob(chunks, { type: 'video/webm' });
+            cinemaDownloadBtn.textContent = '⬇ Instant Download HD Video ✓';
+            showToast('HD Video with BGM is ready for instant download! 🎬');
+          };
+
+          state.cinema.recording = true;
+          cinemaDownloadBtn.textContent = '⏺ Auto-Recording HD...';
+          activeRecorder.start(500);
+        } catch (_) {
+          state.cinema.recording = false;
+        }
+      }
+
+      function stopAutoBackgroundRecording() {
+        if (activeRecorder && activeRecorder.state === 'recording') {
+          try { activeRecorder.stop(); } catch (_) {}
+        }
+      }
+
       function startCinemaPlayback() {
         state.mode = 'cinema';
         state.cinema.elapsedSec = 0;
@@ -2663,10 +2749,12 @@
           } catch (_) {}
         }
         renderCinemaFrame(0);
+        startAutoBackgroundRecording();
       }
 
       function finishCinemaToGreeting() {
         state.cinema.playing = false;
+        stopAutoBackgroundRecording();
         cinemaScreen.classList.add('is-exiting');
         setTimeout(() => {
           cinemaScreen.classList.add('is-hidden');
@@ -2706,65 +2794,22 @@
       cinemaSkipBtn.addEventListener('click', finishCinemaToGreeting);
 
       cinemaDownloadBtn.addEventListener('click', () => {
-        if (state.cinema.recording) return;
-        if (typeof MediaRecorder === 'undefined' || !cinemaCanvas.captureStream) {
-          showToast('Video recording is not supported in this browser.');
+        const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.webm`;
+        if (state.lastRecordedVideoBlob) {
+          triggerBlobDownload(state.lastRecordedVideoBlob, filename);
+          showToast('Instant HD Video with BGM downloaded! 🎬🎶');
           return;
         }
-        try {
-          const prevTrack = state.config.track;
-          const videoStream = cinemaCanvas.captureStream(30);
-          const audioStream = MusicEngine.startSynthForRecording();
-          const tracks = [...videoStream.getVideoTracks()];
-          if (audioStream) {
-            audioStream.getAudioTracks().forEach((t) => tracks.push(t));
-          }
-          const combinedStream = new MediaStream(tracks);
-
-          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-            ? 'video/webm;codecs=vp9,opus'
-            : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-              ? 'video/webm;codecs=vp8,opus'
-              : 'video/webm';
-          const recorder = new MediaRecorder(combinedStream, { mimeType: mime });
-          const chunks = [];
-          recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-          recorder.onstop = () => {
-            state.cinema.recording = false;
-            cinemaDownloadBtn.textContent = '⬇ Record & Download Video';
-            const blob = new Blob(chunks, { type: 'video/webm' });
-            state.lastRecordedVideoBlob = blob;
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.webm`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
-            if (prevTrack === 'youtube' && !ytFailed) {
-              state.config.track = 'youtube';
-              MusicEngine.restartIfPlaying();
-              updateSoundUI();
-            }
-            showToast('1:22 HD Video with BGM downloaded! 🎬🎶');
-          };
-
-          state.cinema.recording = true;
-          state.cinema.elapsedSec = 0;
-          state.cinema.playing = true;
-          state.cinema.lastTs = performance.now();
-          cinemaDownloadBtn.textContent = '⏺ Recording 1:22 HD + BGM...';
-          recorder.start();
-          showToast('Recording 1:22 HD video with synced BGM...');
-
-          const checkStop = setInterval(() => {
-            if (!state.cinema.recording || state.mode !== 'cinema' || state.cinema.elapsedSec >= VIDEO_TOTAL_SEC - 0.1) {
-              clearInterval(checkStop);
-              if (recorder.state === 'recording') recorder.stop();
-            }
-          }, 250);
-        } catch (_) {
-          showToast('Unable to start video recording in this browser.');
+        if (state.cinema.recording && activeRecorder && activeRecorder.state === 'recording') {
+          showToast('Finalizing your instant HD video... downloading now!');
+          activeRecorder.addEventListener('stop', () => {
+            if (state.lastRecordedVideoBlob) triggerBlobDownload(state.lastRecordedVideoBlob, filename);
+          }, { once: true });
+          activeRecorder.stop();
+          return;
         }
+        showToast('Starting instant HD recording...');
+        startAutoBackgroundRecording();
       });
 
       /* =========================================================
