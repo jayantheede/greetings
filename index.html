@@ -1589,17 +1589,40 @@
     </section>
   </main>
 
-  <!-- Share Greeting Modal (Guaranteed Working Fallback + WhatsApp + Copy) -->
+  <!-- Share Greeting Modal (Choose Wishes Greeting Image OR 1:22 Memory Video) -->
   <div id="share-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Share Greeting" aria-hidden="true">
     <div class="share-modal">
       <div style="display:flex; align-items:center; justify-content:space-between;">
-        <h3 style="font-family:var(--font-display); color:var(--gold-200); font-size:1.1rem;">Share 2027 Greeting</h3>
+        <h3 style="font-family:var(--font-display); color:var(--gold-200); font-size:1.1rem;">What Would You Like To Share?</h3>
         <button id="share-modal-close" class="studio-close" type="button" aria-label="Close share dialog">✕</button>
       </div>
-      <textarea id="share-preview-box" class="share-preview-box" readonly></textarea>
-      <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
-        <button id="copy-share-btn" class="btn-glass is-accent" type="button" style="flex:1;">📋 Copy Wish</button>
-        <a id="whatsapp-share-link" class="btn-glass" target="_blank" rel="noopener noreferrer" style="flex:1;">💬 Share on WhatsApp</a>
+
+      <div class="seg-control cols-2" id="share-mode-tabs">
+        <button class="seg-btn is-active" type="button" data-share-mode="image">🖼 Wishes Greeting Image</button>
+        <button class="seg-btn" type="button" data-share-mode="video">🎬 1:22 Memory Video</button>
+      </div>
+
+      <div id="share-image-panel" style="display:flex; flex-direction:column; gap:0.7rem;">
+        <canvas id="share-card-preview" width="1200" height="675" style="width:100%; border-radius:12px; border:1px solid rgba(var(--accent-rgb), 0.3); display:block;"></canvas>
+        <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
+          <button id="share-image-send-btn" class="btn-glass is-accent" type="button" style="flex:1;">↗ Share Greeting Image</button>
+          <button id="share-image-dl-btn" class="btn-glass" type="button" style="flex:1;">⬇ Download PNG</button>
+        </div>
+      </div>
+
+      <div id="share-video-panel" style="display:none; flex-direction:column; gap:0.7rem;">
+        <p id="share-video-status" style="font-size:0.84rem; color:var(--text-secondary); line-height:1.5;">
+          Share your 1:22 HD 2026 Goodbye → 2027 Memory Video with synced BGM!
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
+          <button id="share-video-send-btn" class="btn-glass is-accent" type="button" style="flex:1;">🎬 Record &amp; Share Video</button>
+        </div>
+      </div>
+
+      <textarea id="share-preview-box" class="share-preview-box" readonly style="min-height:84px;"></textarea>
+      <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
+        <button id="copy-share-btn" class="btn-glass" type="button" style="flex:1;">📋 Copy Wish &amp; Link</button>
+        <a id="whatsapp-share-link" class="btn-glass" target="_blank" rel="noopener noreferrer" style="flex:1;">💬 WhatsApp</a>
         <button id="native-share-btn" class="btn-glass" type="button" style="display:none; flex:1;">↗ System Share</button>
       </div>
     </div>
@@ -1686,6 +1709,13 @@
       const copyShareBtn = document.getElementById('copy-share-btn');
       const whatsappShareLink = document.getElementById('whatsapp-share-link');
       const nativeShareBtn = document.getElementById('native-share-btn');
+      const shareImagePanel = document.getElementById('share-image-panel');
+      const shareVideoPanel = document.getElementById('share-video-panel');
+      const shareCardPreview = document.getElementById('share-card-preview');
+      const shareImageSendBtn = document.getElementById('share-image-send-btn');
+      const shareImageDlBtn = document.getElementById('share-image-dl-btn');
+      const shareVideoSendBtn = document.getElementById('share-video-send-btn');
+      const shareVideoStatus = document.getElementById('share-video-status');
 
       // Studio Drawer
       const studioToggle = document.getElementById('studio-toggle');
@@ -1744,6 +1774,7 @@
         audioEnergy: 0,
         uploadedImages: [],
         uniqueTransitions: [],
+        lastRecordedVideoBlob: null,
         cinema: {
           playing: false,
           elapsedSec: 0,
@@ -2673,6 +2704,7 @@
             state.cinema.recording = false;
             cinemaDownloadBtn.textContent = '⬇ Record & Download Video';
             const blob = new Blob(chunks, { type: 'video/webm' });
+            state.lastRecordedVideoBlob = blob;
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -3041,16 +3073,157 @@
         }
       }
 
+      function renderShareGreetingCard() {
+        const c = shareCardPreview.getContext('2d');
+        const W = 1200, H = 675;
+        const grad = c.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#040814');
+        grad.addColorStop(0.5, '#0b1636');
+        grad.addColorStop(1, '#030610');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, W, H);
+
+        // Luxury golden border
+        c.strokeStyle = 'rgba(239, 201, 109, 0.55)';
+        c.lineWidth = 4;
+        c.strokeRect(24, 24, W - 48, H - 48);
+
+        // Decorative stars
+        for (let i = 0; i < 45; i++) {
+          c.beginPath();
+          c.arc((i * 173) % W, (i * 97) % H, (i % 3) + 1, 0, Math.PI * 2);
+          c.fillStyle = 'rgba(249, 227, 158, 0.45)';
+          c.fill();
+        }
+
+        c.textAlign = 'center';
+        const titleGrad = c.createLinearGradient(W / 2 - 180, 0, W / 2 + 180, 0);
+        titleGrad.addColorStop(0, '#f9e39e');
+        titleGrad.addColorStop(0.5, '#ffffff');
+        titleGrad.addColorStop(1, '#efc96d');
+        c.fillStyle = titleGrad;
+        c.font = '900 104px "Cinzel", Georgia, serif';
+        c.fillText('2027', W / 2, 146);
+
+        c.fillStyle = '#fff8e1';
+        c.font = '700 38px "Cinzel", Georgia, serif';
+        c.fillText(`Happy New Year 2027, ${state.recipientName || 'Friend'}!`, W / 2, 214);
+
+        c.fillStyle = 'rgba(247, 244, 235, 0.9)';
+        c.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
+        const endY = drawWrappedText(
+          c,
+          'May this New Year bring endless happiness, beautiful opportunities, incredible success, good health and unforgettable memories into your life. May every dream you carry become a reality!',
+          W / 2,
+          286,
+          W - 180,
+          38
+        );
+
+        c.fillStyle = '#f9e39e';
+        c.font = 'italic 25px "Cormorant Garamond", Georgia, serif';
+        c.fillText("Here's to new beginnings, bigger dreams, beautiful moments and a wonderful year ahead!", W / 2, endY + 54);
+
+        c.fillStyle = '#efc96d';
+        c.font = '700 22px "Cinzel", Georgia, serif';
+        c.fillText('With Warmest Wishes ❤️  •  SRavanga AI Smart Solutions  •  Jayanth', W / 2, H - 84);
+        c.fillStyle = 'rgba(235, 229, 214, 0.65)';
+        c.font = 'italic 19px "Cormorant Garamond", Georgia, serif';
+        c.fillText('"Making the future smarter, one innovation at a time."', W / 2, H - 48);
+      }
+
+      function shareOrDownloadBlob(blob, filename, mimeType) {
+        const file = new File([blob], filename, { type: mimeType });
+        if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+          return navigator.share({
+            title: `Happy New Year 2027, ${state.recipientName || 'Friend'}!`,
+            text: buildShareText(),
+            files: [file]
+          }).then(() => true).catch(() => false);
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        return Promise.resolve(false);
+      }
+
+      document.getElementById('share-mode-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-share-mode]');
+        if (!btn) return;
+        const mode = btn.dataset.shareMode;
+        document.querySelectorAll('#share-mode-tabs .seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        shareImagePanel.style.display = mode === 'image' ? 'flex' : 'none';
+        shareVideoPanel.style.display = mode === 'video' ? 'flex' : 'none';
+      });
+
+      shareImageSendBtn.addEventListener('click', () => {
+        renderShareGreetingCard();
+        shareCardPreview.toBlob(async (blob) => {
+          if (!blob) return;
+          const shared = await shareOrDownloadBlob(
+            blob,
+            `NewYear-2027-${(state.recipientName || 'Wish').replace(/\s+/g, '_')}.png`,
+            'image/png'
+          );
+          showToast(shared ? 'Greeting image shared! ✨' : 'Greeting image downloaded — attach & send! 🖼');
+        }, 'image/png');
+      });
+
+      shareImageDlBtn.addEventListener('click', () => {
+        renderShareGreetingCard();
+        shareCardPreview.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `NewYear-2027-${(state.recipientName || 'Wish').replace(/\s+/g, '_')}.png`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast('Wishes Greeting Image downloaded! 🖼');
+        }, 'image/png');
+      });
+
+      shareVideoSendBtn.addEventListener('click', async () => {
+        if (state.lastRecordedVideoBlob) {
+          const shared = await shareOrDownloadBlob(
+            state.lastRecordedVideoBlob,
+            `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.webm`,
+            'video/webm'
+          );
+          showToast(shared ? '1:22 Video shared! 🎬' : '1:22 Video downloaded — attach & send! 🎬');
+          return;
+        }
+        if (state.uploadedImages.length === 0) {
+          showToast('Upload up to 12 photos on the welcome screen to generate your 1:22 video!');
+          return;
+        }
+        shareModalBackdrop.classList.remove('is-open');
+        shareModalBackdrop.setAttribute('aria-hidden', 'true');
+        greetingScreen.classList.add('is-hidden');
+        body.classList.remove('is-greeting');
+        startCinemaPlayback();
+        setTimeout(() => cinemaDownloadBtn.click(), 300);
+      });
+
       shareBtn.addEventListener('click', async () => {
         const text = buildShareText();
         sharePreviewBox.value = text;
         whatsappShareLink.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
         nativeShareBtn.style.display = (navigator.share && window.location.protocol.startsWith('http')) ? 'inline-flex' : 'none';
+        renderShareGreetingCard();
+        shareVideoStatus.textContent = state.lastRecordedVideoBlob
+          ? 'Your 1:22 HD Memory Video with BGM is ready to share!'
+          : state.uploadedImages.length > 0
+            ? 'Click below to record & share your 1:22 HD Memory Video with BGM.'
+            : 'No photos uploaded yet — upload up to 12 photos on the welcome screen for the 1:22 video, or share the Wishes Greeting Image!';
         shareModalBackdrop.classList.add('is-open');
         shareModalBackdrop.setAttribute('aria-hidden', 'false');
 
         const copied = await copyTextReliable(text);
-        if (copied) showToast('Greeting copied to clipboard! Share it anywhere ✨');
+        if (copied) showToast('Choose Wishes Image or 1:22 Video to share ✨');
       });
 
       copyShareBtn.addEventListener('click', async () => {
