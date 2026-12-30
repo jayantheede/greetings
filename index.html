@@ -216,20 +216,20 @@
     }
     @keyframes rotateRays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-    /* Background YouTube Audio Host (valid 200x112 size for YouTube API, invisible to user) */
+    /* Background YouTube Audio Host (rendered at 2x2 so mobile Safari/Chrome allow audio) */
     .yt-mini-dock {
       position: fixed;
       bottom: 0;
       right: 0;
-      z-index: -1;
-      width: 200px;
-      height: 112px;
-      opacity: 0.001;
+      z-index: 1;
+      width: 2px;
+      height: 2px;
+      opacity: 1;
       pointer-events: none;
       overflow: hidden;
     }
     .yt-mini-header { display: none; }
-    .yt-frame-wrap { width: 200px; height: 112px; }
+    .yt-frame-wrap { width: 2px; height: 2px; }
 
     /* Top-Left Official SRavanga AI Brand Badge (Pearl-White Backdrop so dark-ink PNG logo is crystal clear) */
     .top-brand {
@@ -1196,11 +1196,12 @@
       position: fixed;
       bottom: 0;
       left: 0;
-      width: 200px;
-      height: 112px;
-      opacity: 0.001;
+      width: 2px;
+      height: 2px;
+      opacity: 1;
+      overflow: hidden;
       pointer-events: none;
-      z-index: -1;
+      z-index: 1;
     }
     .earphone-detect-status {
       font-size: 0.82rem;
@@ -1546,7 +1547,6 @@
           <div class="cinema-btn-group">
             <button id="cinema-play-btn" class="btn-glass is-accent" type="button">⏸ Pause</button>
             <button id="cinema-music-btn" class="btn-glass" type="button">🎵 Play Song (0:01)</button>
-            <button id="cinema-yt-rec-btn" class="btn-glass" type="button" title="Capture live YouTube tab audio into the downloaded video">🎙 Capture YT Audio</button>
             <button id="cinema-download-btn" class="btn-glass" type="button">⬇ Instant Download HD Video</button>
           </div>
           <button id="cinema-skip-btn" class="btn-glass is-accent" type="button">Continue to 2027 Greeting →</button>
@@ -1774,7 +1774,6 @@
       const cinemaChapterEl = document.getElementById('cinema-chapter');
       const cinemaPlayBtn = document.getElementById('cinema-play-btn');
       const cinemaMusicBtn = document.getElementById('cinema-music-btn');
-      const cinemaYtRecBtn = document.getElementById('cinema-yt-rec-btn');
       const cinemaDownloadBtn = document.getElementById('cinema-download-btn');
       const cinemaSkipBtn = document.getElementById('cinema-skip-btn');
       const wp3dField = document.getElementById('wp-3d-field');
@@ -1912,9 +1911,20 @@
         if (reasonText) showToast(reasonText);
         state.config.track = 'youtube';
         MusicEngine.enable();
+        // Mobile safety: if YouTube hasn't started playing within 2.5s (e.g. mobile Safari/Chrome policy),
+        // seamlessly fall back to built-in Telugu Festive music so mobile always has audio.
+        setTimeout(() => {
+          if (state.soundEnabled && state.config.track === 'youtube' && !state.musicStartedOnce) {
+            state.config.track = 'teluguFestive';
+            MusicEngine.restartIfPlaying();
+            updateSoundUI();
+          }
+        }, 2500);
       }
 
       confirmEarphonesBtn.addEventListener('click', () => {
+        // Unlock Web Audio synchronously inside user gesture for iOS/Android
+        MusicEngine.unlockAudioSync();
         confirmEarphonesAndStartMusic('Earphones confirmed! Starting celebration music from 0:22 🎵');
       });
 
@@ -2217,6 +2227,9 @@
         }
 
         return {
+          unlockAudioSync() {
+            ensureContext();
+          },
           enable() {
             state.soundEnabled = true;
             start();
@@ -2955,6 +2968,7 @@
       });
 
       cinemaMusicBtn.addEventListener('click', () => {
+        MusicEngine.unlockAudioSync();
         state.config.track = 'youtube';
         MusicEngine.enable();
         if (ytReady && ytPlayer && !ytFailed) {
@@ -2964,43 +2978,7 @@
             ytPlayer.playVideo();
           } catch (_) {}
         }
-        showToast('Playing YouTube song from 0:01 🎵');
-      });
-
-      cinemaYtRecBtn.addEventListener('click', async () => {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-          showToast('Tab audio capture is only supported on desktop Chrome/Edge.');
-          return;
-        }
-        try {
-          showToast('Select "This Tab" and enable "Share tab audio" to record YouTube audio!');
-          const displayStream = await navigator.mediaDevices.getDisplayMedia({
-            video: { displaySurface: 'browser' },
-            audio: true,
-            preferCurrentTab: true
-          });
-          // Keep only the tab audio track; discard extra screen video track
-          displayStream.getVideoTracks().forEach((vt) => vt.stop());
-          const ytAudioTrack = displayStream.getAudioTracks()[0];
-          if (!ytAudioTrack) {
-            showToast('No tab audio shared — using built-in BGM instead.');
-            return;
-          }
-          stopAutoBackgroundRecording();
-          state.cinema.elapsedSec = 0;
-          state.cinema.playing = true;
-          state.cinema.lastTs = performance.now();
-          if (ytReady && ytPlayer && !ytFailed) {
-            ytPlayer.unMute();
-            ytPlayer.seekTo(YT_VIDEO_START_SECONDS, true);
-            ytPlayer.playVideo();
-          }
-          startAutoBackgroundRecording(ytAudioTrack);
-          ytAudioTrack.addEventListener('ended', () => stopAutoBackgroundRecording(), { once: true });
-          showToast('Recording 1:22 HD Video with LIVE YouTube Audio! 🎙🎬');
-        } catch (_) {
-          showToast('Tab audio capture cancelled — auto-recording continues with built-in BGM.');
-        }
+        showToast('Playing song from 0:01 🎵');
       });
 
       cinemaScrubber.addEventListener('input', () => {
