@@ -3033,55 +3033,157 @@
         } else {
           cinemaChapterEl.textContent = '2027 Grand Greeting';
           const p = (tSec - 72) / 10;
-          const fade = Math.min(1, p / 0.15);
-          // Old Movie Filmstrip Tape along top/bottom of 2027 finale
+          const fade = Math.min(1, p / 0.14);
+
+          // 1. Old Movie Filmstrip Tape subtly along the top edge
           if (count > 0) {
-            drawFilmstripTape(c, W, 18, 92, photos, tSec);
+            c.save();
+            c.globalAlpha = 0.75 * fade;
+            drawFilmstripTape(c, W, 10, 74, photos, tSec);
+            c.restore();
           }
+
+          // 2. Rotating Volumetric Golden Light Rays behind 2027 Greeting Layout
+          c.save();
+          c.globalAlpha = 0.24 * fade;
+          c.translate(W / 2, H * 0.42);
+          c.rotate(tSec * 0.15);
+          for (let ray = 0; ray < 16; ray++) {
+            c.rotate((Math.PI * 2) / 16);
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.lineTo(-42, -520);
+            c.lineTo(42, -520);
+            c.closePath();
+            c.fillStyle = 'rgba(239, 201, 109, 0.35)';
+            c.fill();
+          }
+          c.restore();
+
+          // 3. 3D Extruded Golden "2027" above the Glassmorphism Card
           c.save();
           c.globalAlpha = fade;
           c.textAlign = 'center';
-
-          const grad = c.createLinearGradient(W / 2 - 220, 0, W / 2 + 220, 0);
-          grad.addColorStop(0, '#f9e39e');
-          grad.addColorStop(0.5, '#ffffff');
-          grad.addColorStop(1, '#efc96d');
-          c.fillStyle = grad;
-          c.font = `900 ${Math.round(84 + bass * 8)}px "Cinzel", Georgia, serif`;
-          c.fillText('2027', W / 2, 194);
-
-          c.fillStyle = '#fff8e1';
-          c.font = '700 38px "Cinzel", Georgia, serif';
-          c.fillText(`Happy New Year 2027, ${state.recipientName || 'Friend'}!`, W / 2, 252);
-
-          c.fillStyle = 'rgba(247, 244, 235, 0.92)';
-          c.font = 'italic 26px "Cormorant Garamond", Georgia, serif';
-          const endY = drawWrappedText(
-            c,
-            'May this New Year bring endless happiness, beautiful opportunities, incredible success, good health and unforgettable memories into your life. May every dream you carry become a reality!',
-            W / 2,
-            314,
-            W - 220,
-            36
-          );
-
-          c.fillStyle = '#f9e39e';
-          c.font = 'italic 25px "Cormorant Garamond", Georgia, serif';
-          c.fillText("Here's to new beginnings, bigger dreams & a wonderful year ahead!", W / 2, endY + 48);
-
-          c.fillStyle = '#efc96d';
-          c.font = '700 20px "Cinzel", Georgia, serif';
-          c.fillText('With Warmest Wishes ❤️', W / 2, H - 122);
+          const y2027 = 154;
+          const font2027 = `900 ${Math.round(76 + bass * 6)}px "Cinzel", Georgia, serif`;
+          c.font = font2027;
+          for (let d = 5; d >= 1; d--) {
+            c.fillStyle = `rgba(124, 84, 18, ${0.4 + (6 - d) * 0.1})`;
+            c.fillText('2027', W / 2 + d * 1.5, y2027 + d * 1.8);
+          }
+          const grad27 = c.createLinearGradient(W / 2 - 140, y2027 - 60, W / 2 + 140, y2027 + 10);
+          grad27.addColorStop(0, '#ffffff');
+          grad27.addColorStop(0.45, '#f9e39e');
+          grad27.addColorStop(1, '#d4a644');
+          c.fillStyle = grad27;
+          c.fillText('2027', W / 2, y2027);
           c.restore();
 
-          drawBrandPillOnVideo(c, W / 2, H - 64);
+          // 4. Luxury Glassmorphism Greeting Card (matching the main 2027 Greeting Layout)
+          c.save();
+          c.globalAlpha = fade;
+          const cardX = 110;
+          const cardY = 176;
+          const cardW = W - 220;
+          const cardH = H - 196;
 
+          const cardBg = c.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+          cardBg.addColorStop(0, 'rgba(13, 23, 54, 0.84)');
+          cardBg.addColorStop(1, 'rgba(5, 9, 22, 0.92)');
+          c.fillStyle = cardBg;
+          c.beginPath();
+          c.roundRect(cardX, cardY, cardW, cardH, 24);
+          c.fill();
+
+          c.strokeStyle = 'rgba(239, 201, 109, 0.45)';
+          c.lineWidth = 2;
+          c.stroke();
+
+          c.textAlign = 'center';
+          c.fillStyle = '#efc96d';
+          c.font = '600 13px "Plus Jakarta Sans", sans-serif';
+          c.fillText('WELCOME TO A GOLDEN CHAPTER', W / 2, cardY + 36);
+
+          c.fillStyle = '#f7f4eb';
+          c.font = '700 28px "Cinzel", Georgia, serif';
+          c.fillText('Happy New Year 2027,', W / 2, cardY + 72);
+
+          const nameGrad = c.createLinearGradient(W / 2 - 220, 0, W / 2 + 220, 0);
+          nameGrad.addColorStop(0, '#f9e39e');
+          nameGrad.addColorStop(0.5, '#ffffff');
+          nameGrad.addColorStop(1, '#efc96d');
+          c.fillStyle = nameGrad;
+          c.font = '800 42px "Cinzel", Georgia, serif';
+          c.fillText(`${state.recipientName || 'Friend'}!`, W / 2, cardY + 118);
+
+          // Ornamental Diamond Divider
+          c.strokeStyle = 'rgba(239, 201, 109, 0.55)';
+          c.lineWidth = 1.2;
+          c.beginPath();
+          c.moveTo(W / 2 - 110, cardY + 138);
+          c.lineTo(W / 2 - 12, cardY + 138);
+          c.moveTo(W / 2 + 12, cardY + 138);
+          c.lineTo(W / 2 + 110, cardY + 138);
+          c.stroke();
+          c.fillStyle = '#f9e39e';
+          c.save();
+          c.translate(W / 2, cardY + 138);
+          c.rotate(Math.PI / 4);
+          c.fillRect(-4, -4, 8, 8);
+          c.restore();
+
+          // All 3 Exact Wish Paragraphs with staggered reveal
+          const p1Alpha = Math.min(1, Math.max(0, (p - 0.08) / 0.16));
+          const p2Alpha = Math.min(1, Math.max(0, (p - 0.22) / 0.16));
+          const p3Alpha = Math.min(1, Math.max(0, (p - 0.36) / 0.16));
+
+          c.globalAlpha = fade * p1Alpha;
+          c.fillStyle = 'rgba(235, 229, 214, 0.9)';
+          c.font = '500 20px "Cormorant Garamond", Georgia, serif';
+          let curY = drawWrappedText(
+            c,
+            'May this New Year bring endless happiness, beautiful opportunities, incredible success, good health and unforgettable memories into your life.',
+            W / 2,
+            cardY + 172,
+            cardW - 110,
+            26
+          );
+
+          c.globalAlpha = fade * p2Alpha;
+          curY = drawWrappedText(
+            c,
+            'May every dream you carry become a reality, every challenge make you stronger, and every new day bring you closer to everything your heart desires.',
+            W / 2,
+            curY + 34,
+            cardW - 110,
+            26
+          );
+
+          c.globalAlpha = fade * p3Alpha;
+          c.fillStyle = '#fff8e1';
+          c.font = 'italic 21px "Cormorant Garamond", Georgia, serif';
+          c.fillText("Here's to new beginnings, bigger dreams, beautiful moments and a wonderful year ahead!", W / 2, curY + 36);
+
+          // Footer: With Warmest Wishes + SRavanga AI Logo Pill + Jayanth + Tagline
+          c.globalAlpha = fade;
+          c.fillStyle = '#f9e39e';
+          c.font = 'italic 19px "Cormorant Garamond", Georgia, serif';
+          c.fillText('With Warmest Wishes ❤️', W / 2, cardY + cardH - 96);
+
+          drawBrandPillOnVideo(c, W / 2, cardY + cardH - 54);
+
+          c.fillStyle = 'rgba(215, 206, 185, 0.68)';
+          c.font = 'italic 16px "Cormorant Garamond", Georgia, serif';
+          c.fillText('"Making the future smarter, one innovation at a time."', W / 2, cardY + cardH - 14);
+          c.restore();
+
+          // 5. Celebratory Fireworks Sparkles around the Greeting Card
           for (let i = 0; i < 28; i++) {
             const ang = (Math.PI * 2 * i) / 28 + p * 2.2;
-            const rad = 160 + p * 280 + bass * 30;
+            const rad = 220 + p * 320 + bass * 28;
             c.beginPath();
-            c.arc(W / 2 + Math.cos(ang) * rad, H / 2 + Math.sin(ang) * rad * 0.55, 2.5 + pitch * 2, 0, Math.PI * 2);
-            c.fillStyle = i % 2 === 0 ? 'rgba(249, 227, 158, 0.8)' : 'rgba(255, 255, 255, 0.75)';
+            c.arc(W / 2 + Math.cos(ang) * rad, H / 2 + Math.sin(ang) * rad * 0.55, 2.4 + pitch * 2, 0, Math.PI * 2);
+            c.fillStyle = i % 2 === 0 ? 'rgba(249, 227, 158, 0.85)' : 'rgba(255, 255, 255, 0.78)';
             c.fill();
           }
         }
