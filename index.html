@@ -795,18 +795,32 @@
        DYNAMIC 1:22 HIGH-RES VIDEO CINEMA SCREEN
     ========================================================= */
     .cinema-screen {
-      max-width: 980px;
-      gap: 1rem;
+      max-width: 1180px;
+      gap: 0.9rem;
     }
     .cinema-frame {
       position: relative;
-      width: min(100%, calc(68dvh * 16 / 9));
+      width: min(100%, calc(76dvh * 16 / 9));
       aspect-ratio: 16 / 9;
-      border-radius: 24px;
+      border-radius: 22px;
       overflow: hidden;
       border: 1px solid rgba(var(--accent-rgb), 0.35);
       background: #02040a;
       box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+    }
+    #cinema-screen:fullscreen,
+    #cinema-screen:-webkit-full-screen {
+      max-width: 100vw;
+      width: 100vw;
+      height: 100dvh;
+      padding: 0.75rem;
+      background: #02040a;
+      justify-content: center;
+    }
+    #cinema-screen:fullscreen .cinema-frame,
+    #cinema-screen:-webkit-full-screen .cinema-frame {
+      width: min(100vw, calc(84dvh * 16 / 9));
+      border-radius: 14px;
     }
     #cinema-canvas {
       width: 100%;
@@ -1547,6 +1561,7 @@
           <div class="cinema-btn-group">
             <button id="cinema-play-btn" class="btn-glass is-accent" type="button">⏸ Pause</button>
             <button id="cinema-music-btn" class="btn-glass" type="button">🎵 Play Song (0:01)</button>
+            <button id="cinema-fullscreen-btn" class="btn-glass" type="button">⛶ Full Screen</button>
             <button id="cinema-download-btn" class="btn-glass" type="button">⬇ Instant Download HD Video</button>
           </div>
           <button id="cinema-skip-btn" class="btn-glass is-accent" type="button">Continue to 2027 Greeting →</button>
@@ -1581,6 +1596,10 @@
 
         <div class="wp-panel">
           <div class="wp-title">🌌 3D Fields &amp; Cinema Framing</div>
+          <div class="toggle-row">
+            <span>Fill Full Screen Photos</span>
+            <label class="switch"><input id="wp-fill-screen" type="checkbox" checked /><span class="switch-slider"></span></label>
+          </div>
           <div class="toggle-row">
             <span>3D Star &amp; Ring Field</span>
             <label class="switch"><input id="wp-3d-field" type="checkbox" checked /><span class="switch-slider"></span></label>
@@ -1775,8 +1794,10 @@
       const cinemaChapterEl = document.getElementById('cinema-chapter');
       const cinemaPlayBtn = document.getElementById('cinema-play-btn');
       const cinemaMusicBtn = document.getElementById('cinema-music-btn');
+      const cinemaFullscreenBtn = document.getElementById('cinema-fullscreen-btn');
       const cinemaDownloadBtn = document.getElementById('cinema-download-btn');
       const cinemaSkipBtn = document.getElementById('cinema-skip-btn');
+      const wpFillScreen = document.getElementById('wp-fill-screen');
       const wp3dField = document.getElementById('wp-3d-field');
       const wpLetterbox = document.getElementById('wp-letterbox');
       const wpCaptionInput = document.getElementById('wp-caption-input');
@@ -1876,6 +1897,7 @@
           recording: false,
           filter: 'cinemaGold',
           transOverride: 'auto',
+          fillScreen: true,
           enable3DField: true,
           letterbox: false,
           depthMult: 1.0,
@@ -2864,6 +2886,11 @@
           const rawP = inTrans ? localP / transWindow : 1;
           const e = easeInOutCubic(rawP);
 
+          const drawSlidePhoto = (imgObj, z, px) => {
+            if (state.cinema.fillScreen) drawCoverImage(c, imgObj, 0, 0, W, H, z, px, 0);
+            else drawFitImage(c, imgObj, 0, 0, W, H, z, px, 0);
+          };
+
           c.save();
 
           // 1. Smoothly animated outgoing photo (soft blur + drift + fade)
@@ -2877,7 +2904,7 @@
             else if (tStyle === 'parallaxGlide') outPanX = -e * 120;
             else if (tStyle === 'depthDissolve') outZoom = 1.04 - e * 0.08;
             if (outBlur > 0.5) c.filter = `blur(${outBlur.toFixed(1)}px)`;
-            drawFitImage(c, prevItem.img, 0, 0, W, H, outZoom, outPanX, 0);
+            drawSlidePhoto(prevItem.img, outZoom, outPanX);
             c.restore();
           }
 
@@ -2912,7 +2939,7 @@
           if (inBlur > 0.4) parts.push(`blur(${inBlur.toFixed(1)}px)`);
           if (brightness > 1.02) parts.push(`brightness(${brightness.toFixed(2)})`);
           if (parts.length) c.filter = parts.join(' ');
-          drawFitImage(c, item.img, 0, 0, W, H, inZoom, inPanX, 0);
+          drawSlidePhoto(item.img, inZoom, inPanX);
           c.restore();
 
           // 3. Cinema anamorphic light flare & bass glow peak
@@ -3178,7 +3205,23 @@
         renderCinemaFrame(state.cinema.elapsedSec);
       });
 
+      cinemaFullscreenBtn.addEventListener('click', () => {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (!fsEl) {
+          const req = cinemaScreen.requestFullscreen || cinemaScreen.webkitRequestFullscreen;
+          if (req) req.call(cinemaScreen).catch(() => {});
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) exit.call(document).catch(() => {});
+        }
+      });
+
       cinemaSkipBtn.addEventListener('click', finishCinemaToGreeting);
+
+      wpFillScreen.addEventListener('change', () => {
+        state.cinema.fillScreen = wpFillScreen.checked;
+        renderCinemaFrame(state.cinema.elapsedSec);
+      });
 
       // Workplace Controls
       document.getElementById('wp-filter-select').addEventListener('click', (e) => {
