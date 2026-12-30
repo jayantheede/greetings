@@ -1521,7 +1521,7 @@
                 <button id="clear-photos-btn" class="uploader-btn" type="button" style="display:none;">Clear</button>
               </div>
             </div>
-            <input id="photo-file-input" type="file" accept="image/*" multiple hidden />
+            <input id="photo-file-input" type="file" accept="image/*,.heic,.heif,.tif,.tiff,.bmp,.webp,.avif" multiple hidden />
             <div id="months-grid" class="months-grid"></div>
           </div>
 
@@ -2393,10 +2393,63 @@
       brandLogoImg.onerror = () => { brandLogoReady = false; };
       brandLogoImg.src = 'https://sravangaai.in/assets/images/sravanga-header-logo.png';
 
-      function handleFiles(fileList) {
-        const files = Array.from(fileList || []).filter((f) =>
-          (f.type && f.type.startsWith('image/')) || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name || '')
-        );
+      let heicLoaderPromise = null;
+      function ensureHeic2Any() {
+        if (window.heic2any) return Promise.resolve(window.heic2any);
+        if (heicLoaderPromise) return heicLoaderPromise;
+        heicLoaderPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+          s.onload = () => resolve(window.heic2any);
+          s.onerror = reject;
+          document.head.appendChild(s);
+        });
+        return heicLoaderPromise;
+      }
+
+      async function decodeAnyImageFile(file) {
+        // 1. Try native Image / ObjectURL first (fastest for JPG, PNG, WebP, GIF, AVIF, Safari HEIC)
+        try {
+          const objUrl = URL.createObjectURL(file);
+          const rawImg = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          URL.revokeObjectURL(objUrl);
+          return rawImg;
+        } catch (_) {}
+
+        // 2. Try createImageBitmap (handles some formats Image tag skips)
+        if (typeof createImageBitmap === 'function') {
+          try {
+            const bmp = await createImageBitmap(file);
+            return bmp;
+          } catch (_) {}
+        }
+
+        // 3. Fallback for iPhone HEIC/HEIF on Chrome/Edge/Firefox via heic2any
+        if (/\.heic$|\.heif$/i.test(file.name || '') || /heic|heif/i.test(file.type || '')) {
+          const heic2any = await ensureHeic2Any();
+          const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+          const outBlob = Array.isArray(converted) ? converted[0] : converted;
+          const objUrl = URL.createObjectURL(outBlob);
+          const rawImg = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          URL.revokeObjectURL(objUrl);
+          return rawImg;
+        }
+
+        throw new Error('Unsupported image');
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList || []);
         if (!files.length) return;
         const remaining = 12 - state.uploadedImages.length;
         if (remaining <= 0) {
@@ -2404,42 +2457,48 @@
           return;
         }
         const toAdd = files.slice(0, remaining);
-        toAdd.forEach((file) => {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const rawImg = new Image();
-            rawImg.onload = () => {
-              // Normalize huge camera photos to max 1600px so mobile never crashes or breaks images
-              const maxDim = 1600;
-              let w = rawImg.naturalWidth || 1280;
-              let h = rawImg.naturalHeight || 720;
-              if (w > maxDim || h > maxDim) {
-                const ratio = Math.min(maxDim / w, maxDim / h);
-                w = Math.round(w * ratio);
-                h = Math.round(h * ratio);
-              }
-              const off = document.createElement('canvas');
-              off.width = w;
-              off.height = h;
-              off.getContext('2d').drawImage(rawImg, 0, 0, w, h);
-              const safeUrl = off.toDataURL('image/jpeg', 0.9);
-              const finalImg = new Image();
-              finalImg.onload = () => {
-                if (state.uploadedImages.length < 12) {
-                  state.uploadedImages.push({ img: finalImg, url: safeUrl });
-                  renderMonthGrid();
-                  if (!state.soundEnabled) MusicEngine.enable();
-                }
-              };
-              finalImg.src = safeUrl;
-            };
-            rawImg.onerror = () => showToast(`Could not load "${file.name}". Try JPG/PNG.`);
-            rawImg.src = ev.target.result;
-          };
-          reader.readAsDataURL(file);
-        });
+        let loadedCount = 0;
+
+        for (const file of toAdd) {
+          try {
+            const source = await decodeAnyImageFile(file);
+            const maxDim = 1600;
+            let w = source.naturalWidth || source.width || 1280;
+            let h = source.naturalHeight || source.height || 720;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const off = document.createElement('canvas');
+            off.width = w;
+            off.height = h;
+            off.getContext('2d').drawImage(source, 0, 0, w, h);
+            if (typeof source.close === 'function') source.close();
+
+            const safeUrl = off.toDataURL('image/jpeg', 0.9);
+            const finalImg = await new Promise((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = reject;
+              img.src = safeUrl;
+            });
+
+            if (state.uploadedImages.length < 12) {
+              state.uploadedImages.push({ img: finalImg, url: safeUrl });
+              loadedCount++;
+              renderMonthGrid();
+            }
+          } catch (_) {
+            showToast(`Skipped "${file.name}" — unsupported format.`);
+          }
+        }
+
+        if (loadedCount > 0) {
+          if (!state.soundEnabled) MusicEngine.enable();
+        }
         if (files.length > remaining) {
-          showToast(`Added ${toAdd.length} photos (max 12 supported).`);
+          showToast(`Added ${loadedCount} photos (max 12 supported).`);
         }
       }
 
