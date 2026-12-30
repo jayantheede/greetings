@@ -1657,7 +1657,8 @@
 
       const YT_VIDEO_ID = '8MDmdvlh3VU';
       const YT_WARN_ID = 'w40zHTFj4SA';
-      const YT_START_SECONDS = 22; // 0:22 sec
+      const YT_START_SECONDS = 22; // 0:22 sec for greeting
+      const YT_VIDEO_START_SECONDS = 1; // 0:01 sec for 1:22 video
       const VIDEO_TOTAL_SEC = 82;  // 1:22 sec
 
       /* DOM */
@@ -1907,7 +1908,8 @@
               } else if (ev.data === window.YT.PlayerState.ENDED) {
                 if (state.soundEnabled && state.config.track === 'youtube') {
                   try {
-                    ytPlayer.seekTo(YT_START_SECONDS, true);
+                    const loopStart = state.mode === 'cinema' ? YT_VIDEO_START_SECONDS : YT_START_SECONDS;
+                    ytPlayer.seekTo(loopStart, true);
                     ytPlayer.playVideo();
                   } catch (_) {}
                 }
@@ -2629,7 +2631,7 @@
         if (state.soundEnabled && state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
           try {
             ytPlayer.unMute();
-            ytPlayer.seekTo(YT_START_SECONDS, true);
+            ytPlayer.seekTo(YT_VIDEO_START_SECONDS, true);
             ytPlayer.playVideo();
           } catch (_) {}
         }
@@ -2653,7 +2655,7 @@
         if (state.config.track === 'youtube' && ytReady && ytPlayer && !ytFailed) {
           try {
             if (state.cinema.playing) {
-              ytPlayer.seekTo(YT_START_SECONDS + state.cinema.elapsedSec, true);
+              ytPlayer.seekTo(YT_VIDEO_START_SECONDS + state.cinema.elapsedSec, true);
               ytPlayer.playVideo();
             } else {
               ytPlayer.pauseVideo();
