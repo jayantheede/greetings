@@ -1710,6 +1710,7 @@
       <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
         <button id="copy-share-btn" class="btn-glass" type="button" style="flex:1;">📋 Copy Wish &amp; Link</button>
         <a id="whatsapp-share-link" class="btn-glass" target="_blank" rel="noopener noreferrer" style="flex:1;">💬 WhatsApp</a>
+        <a id="whatsapp-owner-link" class="btn-glass" target="_blank" rel="noopener noreferrer" style="flex:1;">📲 Send to Jayanth</a>
         <button id="native-share-btn" class="btn-glass" type="button" style="display:none; flex:1;">↗ System Share</button>
       </div>
     </div>
@@ -1804,6 +1805,7 @@
       const sharePreviewBox = document.getElementById('share-preview-box');
       const copyShareBtn = document.getElementById('copy-share-btn');
       const whatsappShareLink = document.getElementById('whatsapp-share-link');
+      const whatsappOwnerLink = document.getElementById('whatsapp-owner-link');
       const nativeShareBtn = document.getElementById('native-share-btn');
       const shareImagePanel = document.getElementById('share-image-panel');
       const shareVideoPanel = document.getElementById('share-video-panel');
@@ -2641,6 +2643,82 @@
         c.restore();
       }
 
+      function drawPhotoNameStamp(c, x, y, photoImg, personName, p) {
+        // Animated stamp slam from 0.45..0.65 of the 2027 finale
+        const stampRaw = Math.max(0, Math.min(1, (p - 0.35) / 0.18));
+        if (stampRaw <= 0) return;
+        const slamScale = 1 + (1 - stampRaw) * 0.65;
+
+        c.save();
+        c.globalAlpha = Math.min(1, stampRaw * 1.2);
+        c.translate(x, y);
+        c.rotate(-0.18);
+        c.scale(slamScale, slamScale);
+
+        const R = 64;
+        // Serrated golden wax/foil stamp seal outer ring
+        c.beginPath();
+        const teeth = 24;
+        for (let i = 0; i < teeth * 2; i++) {
+          const ang = (Math.PI * i) / teeth;
+          const rad = i % 2 === 0 ? R + 6 : R;
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        const sealGrad = c.createRadialGradient(0, 0, 10, 0, 0, R + 6);
+        sealGrad.addColorStop(0, '#fff5d1');
+        sealGrad.addColorStop(0.6, '#efc96d');
+        sealGrad.addColorStop(1, '#9a6c1a');
+        c.fillStyle = sealGrad;
+        c.fill();
+        c.strokeStyle = 'rgba(255, 248, 225, 0.85)';
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Inner circular photo
+        const photoR = R - 18;
+        c.save();
+        c.beginPath();
+        c.arc(0, -4, photoR, 0, Math.PI * 2);
+        c.clip();
+        if (photoImg && photoImg.complete && photoImg.naturalWidth > 0) {
+          drawCoverImage(c, photoImg, -photoR, -4 - photoR, photoR * 2, photoR * 2, 1.05);
+        } else {
+          c.fillStyle = '#070d1f';
+          c.fillRect(-photoR, -4 - photoR, photoR * 2, photoR * 2);
+        }
+        c.restore();
+
+        c.beginPath();
+        c.arc(0, -4, photoR, 0, Math.PI * 2);
+        c.strokeStyle = '#050816';
+        c.lineWidth = 2.5;
+        c.stroke();
+
+        // Name ribbon banner across bottom of stamp
+        c.fillStyle = '#050816';
+        c.beginPath();
+        c.roundRect(-62, R - 26, 124, 24, 8);
+        c.fill();
+        c.strokeStyle = '#f9e39e';
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        c.fillStyle = '#fff5d1';
+        c.font = '800 12px "Cinzel", Georgia, serif';
+        c.textAlign = 'center';
+        const shortName = (personName || '2027').slice(0, 14).toUpperCase();
+        c.fillText(`★ ${shortName} ★`, 0, R - 10);
+
+        c.fillStyle = '#050816';
+        c.font = '800 9px "Plus Jakarta Sans", sans-serif';
+        c.fillText('2027 OFFICIAL WISH', 0, -R + 13);
+        c.restore();
+      }
+
       function drawBrandPillOnVideo(c, cx, cy) {
         c.save();
         const pillW = 360;
@@ -3182,6 +3260,10 @@
           c.font = 'italic 16px "Cormorant Garamond", Georgia, serif';
           c.fillText('"Making the future smarter, one innovation at a time."', W / 2, cardY + cardH - 14);
           c.restore();
+
+          // Golden Photo + Name Stamp Seal on the final 2027 Greeting Card
+          const stampPhoto = count > 0 ? photos[count - 1].img : null;
+          drawPhotoNameStamp(c, cardX + cardW - 95, cardY + cardH - 86, stampPhoto, state.recipientName, p);
 
           // 5. Celebratory Fireworks Sparkles around the Greeting Card
           for (let i = 0; i < 28; i++) {
@@ -3990,6 +4072,7 @@
         const text = buildShareText();
         sharePreviewBox.value = text;
         whatsappShareLink.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        whatsappOwnerLink.href = `https://wa.me/916281492586?text=${encodeURIComponent(text)}`;
         nativeShareBtn.style.display = (navigator.share && window.location.protocol.startsWith('http')) ? 'inline-flex' : 'none';
         renderShareGreetingCard();
         shareVideoStatus.textContent = (state.lastRecordedVideoBlob && state.cinema.fullVideoRecorded)
