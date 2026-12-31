@@ -681,6 +681,11 @@
       border-color: var(--gold-300);
       background: rgba(var(--accent-rgb), 0.1);
     }
+    .memory-uploader.has-error {
+      border-color: #ff7b7b;
+      box-shadow: 0 0 0 3px rgba(255, 123, 123, 0.16);
+      animation: inputShake 0.4s ease;
+    }
     .uploader-head {
       display: flex;
       flex-wrap: wrap;
@@ -1545,8 +1550,8 @@
           <div id="memory-uploader" class="memory-uploader">
             <div class="uploader-head">
               <div>
-                <div class="uploader-title">2026 Month-Wise Memory Video (Up to 12 Best Photos)</div>
-                <div id="photo-count-text" class="uploader-sub">0 / 12 photos • Creates a dynamic 1:22 HD 2026 Goodbye → 2027 Video</div>
+                <div class="uploader-title">2026 Month-Wise Memory Video (Required — 1 to 12 Best Photos)</div>
+                <div id="photo-count-text" class="uploader-sub">0 / 12 photos • Upload at least 1 photo for your 1:22 HD 2026 Goodbye → 2027 Video</div>
               </div>
               <div style="display:flex; gap:0.4rem;">
                 <button id="upload-photos-btn" class="uploader-btn" type="button">+ Upload Photos</button>
@@ -2434,11 +2439,12 @@
         }
 
         const count = state.uploadedImages.length;
-        photoCountText.textContent = `${count} / 12 photos • ${count > 0 ? 'Ready for 1:22 HD 2026 Goodbye → 2027 Video!' : 'Optional: Add up to 12 photos for a 1:22 Memory Video'}`;
+        photoCountText.textContent = `${count} / 12 photos • ${count > 0 ? 'Ready for 1:22 HD 2026 Goodbye → 2027 Video!' : 'Required: Upload at least 1 photo (up to 12) to continue'}`;
+        if (count > 0) memoryUploader.classList.remove('has-error');
         clearPhotosBtn.style.display = count > 0 ? 'inline-block' : 'none';
         submitCtaText.textContent = count > 0
           ? 'Create 1:22 Video & 2027 Wish ✨'
-          : 'Create My New Year Wish ✨';
+          : 'Upload Photos & Create Wish ✨';
       }
 
       /* Preload SRavanga AI Logo with CORS-safe fallback for Canvas Video */
@@ -4124,10 +4130,22 @@
         const trimmed = nameInput.value.replace(/\s+/g, ' ').trim();
         if (!trimmed) {
           inputShell.classList.remove('has-error'); void inputShell.offsetWidth;
-          inputShell.classList.add('has-error'); validationMsg.classList.add('is-visible');
+          inputShell.classList.add('has-error');
+          validationMsg.textContent = 'Please enter your name to unlock your 2027 greeting.';
+          validationMsg.classList.add('is-visible');
           nameInput.focus(); return;
         }
-        inputShell.classList.remove('has-error'); validationMsg.classList.remove('is-visible');
+        if (state.uploadedImages.length === 0) {
+          memoryUploader.classList.remove('has-error'); void memoryUploader.offsetWidth;
+          memoryUploader.classList.add('has-error');
+          validationMsg.textContent = 'Please upload at least 1 photo (up to 12) to create your 1:22 video & wish.';
+          validationMsg.classList.add('is-visible');
+          showToast('Please upload at least 1 photo (up to 12) 📸');
+          return;
+        }
+        inputShell.classList.remove('has-error');
+        memoryUploader.classList.remove('has-error');
+        validationMsg.classList.remove('is-visible');
         transitionFromWelcome(trimmed);
       });
 
