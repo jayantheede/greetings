@@ -578,11 +578,36 @@
       inset: -1px;
       border-radius: inherit;
       padding: 1px;
-      background: linear-gradient(125deg, rgba(var(--accent-rgb), 0.55) 0%, rgba(var(--accent-rgb), 0.1) 40%, rgba(var(--accent-rgb), 0.5) 100%);
+      background: linear-gradient(125deg, rgba(var(--accent-rgb), 0.72) 0%, rgba(var(--accent-rgb), 0.08) 38%, rgba(255, 255, 255, 0.25) 55%, rgba(var(--accent-rgb), 0.65) 100%);
       -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       -webkit-mask-composite: xor;
       mask-composite: exclude;
       pointer-events: none;
+    }
+    .luxury-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(520px circle at var(--card-mx, 50%) var(--card-my, 25%), rgba(var(--accent-rgb), 0.11), transparent 62%);
+      pointer-events: none;
+    }
+
+    /* Animated 3D Orbit Ring around 2027 */
+    .year-orbit-ring {
+      position: absolute;
+      width: clamp(270px, 52vw, 510px);
+      height: clamp(78px, 14vw, 136px);
+      border-radius: 50%;
+      border: 1.5px solid rgba(var(--accent-rgb), 0.36);
+      box-shadow: 0 0 24px rgba(var(--accent-rgb), 0.22), inset 0 0 18px rgba(var(--accent-rgb), 0.12);
+      transform: rotateX(72deg) rotateZ(-8deg);
+      animation: orbitSpin 12s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes orbitSpin {
+      0% { transform: rotateX(72deg) rotateZ(-8deg) rotateY(0deg); }
+      50% { transform: rotateX(68deg) rotateZ(8deg) rotateY(180deg); }
+      100% { transform: rotateX(72deg) rotateZ(-8deg) rotateY(360deg); }
     }
 
     /* Welcome Screen */
@@ -1608,6 +1633,7 @@
     <section id="greeting-screen" class="screen greeting-screen is-hidden" aria-label="Personalised New Year 2027 greeting">
       <div class="year-3d-stage" aria-hidden="true">
         <div class="year-halo"></div>
+        <div class="year-orbit-ring"></div>
         <div id="year-3d-rig" class="year-3d-rig">
           <span class="year-3d-face year-3d-shadow">2027</span>
           <span class="year-3d-face year-3d-depth d5">2027</span>
@@ -2791,7 +2817,8 @@
       ========================================================= */
       const TRANSITION_STYLES = [
         'whipZoom', 'anamorphicFlare', 'depthDissolve',
-        'parallaxGlide', 'goldenIrisGlow', 'prismBloom'
+        'parallaxGlide', 'goldenIrisGlow', 'prismBloom',
+        'silkCurtain', 'auroraSweep'
       ];
 
       function buildUniqueTransitionsForPerson(name) {
@@ -3046,6 +3073,12 @@
               inZoom = kenZoom + (1 - e) * 0.06;
             } else if (tStyle === 'goldenIrisGlow') {
               inZoom = kenZoom + (1 - e) * 0.1;
+            } else if (tStyle === 'silkCurtain') {
+              inZoom = kenZoom + (1 - e) * 0.05;
+              inPanX = kenPanX + (1 - e) * -90;
+            } else if (tStyle === 'auroraSweep') {
+              brightness = 1 + Math.sin(e * Math.PI) * 0.3;
+              inZoom = kenZoom + (1 - e) * 0.14;
             }
           }
 
@@ -3060,12 +3093,24 @@
           c.restore();
 
           // 3. Cinema anamorphic light flare & bass glow peak
-          if (inTrans && (tStyle === 'anamorphicFlare' || tStyle === 'goldenIrisGlow' || tStyle === 'prismBloom')) {
+          if (inTrans && (tStyle === 'anamorphicFlare' || tStyle === 'goldenIrisGlow' || tStyle === 'prismBloom' || tStyle === 'auroraSweep')) {
             const bell = Math.sin(rawP * Math.PI);
-            drawAnamorphicFlare(c, W, H, bell * 0.85, W * (0.2 + rawP * 0.6));
+            drawAnamorphicFlare(c, W, H, bell * 0.9, W * (0.2 + rawP * 0.6));
           } else if (bass > 0.84) {
             drawAnamorphicFlare(c, W, H, (bass - 0.84) * 1.4, W * 0.5);
           }
+
+          // Subtle luxury gold corner frame brackets
+          c.strokeStyle = 'rgba(239, 201, 109, 0.32)';
+          c.lineWidth = 2;
+          const bLen = 28;
+          const pad = 18;
+          c.beginPath();
+          c.moveTo(pad, pad + bLen); c.lineTo(pad, pad); c.lineTo(pad + bLen, pad);
+          c.moveTo(W - pad - bLen, pad); c.lineTo(W - pad, pad); c.lineTo(W - pad, pad + bLen);
+          c.moveTo(pad, H - pad - bLen); c.lineTo(pad, H - pad); c.lineTo(pad + bLen, H - pad);
+          c.moveTo(W - pad - bLen, H - pad); c.lineTo(W - pad, H - pad); c.lineTo(W - pad, H - pad - bLen);
+          c.stroke();
 
           c.restore();
 
@@ -3565,7 +3610,7 @@
       const fxCtx = fxCanvas.getContext('2d');
 
       let width = 0, height = 0, dpr = 1;
-      let stars = [], goldMotes = [], meteors = [], fireworks = [], sparks = [], shockwaves = [], confetti = [];
+      let stars = [], goldMotes = [], bokehOrbs = [], meteors = [], fireworks = [], sparks = [], shockwaves = [], confetti = [];
       let autoFireworkTimer = 0, meteorTimer = 0;
 
       const THEME_PALETTES = {
@@ -3604,6 +3649,10 @@
         goldMotes = Array.from({ length: moteCount }, () => ({
           x: Math.random() * width, y: Math.random() * height, r: Math.random() * 2.6 + 0.8,
           vx: (Math.random() - 0.5) * 0.3, vy: -(Math.random() * 0.42 + 0.14), alpha: Math.random() * 0.55 + 0.18
+        }));
+        bokehOrbs = Array.from({ length: state.isMobile ? 6 : 12 }, () => ({
+          x: Math.random() * width, y: Math.random() * height, r: Math.random() * 55 + 28,
+          vx: (Math.random() - 0.5) * 0.18, vy: -(Math.random() * 0.16 + 0.05), alpha: Math.random() * 0.08 + 0.03
         }));
       }
 
@@ -3676,6 +3725,26 @@
 
         bgCtx.clearRect(0, 0, width, height);
         const accentRgb = getComputedStyle(body).getPropertyValue('--accent-rgb').trim() || '239, 201, 109';
+
+        // Soft Aurora Nebula Wave & Depth-of-Field Bokeh Orbs
+        const aurX = width * (0.5 + 0.25 * Math.sin(timestamp * 0.00022));
+        const aurY = height * (0.28 + 0.1 * Math.cos(timestamp * 0.00018));
+        const aurGrad = bgCtx.createRadialGradient(aurX, aurY, 20, aurX, aurY, Math.max(width, height) * 0.55);
+        aurGrad.addColorStop(0, `rgba(${accentRgb}, ${(0.08 + state.audioEnergy * 0.06).toFixed(3)})`);
+        aurGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        bgCtx.fillStyle = aurGrad;
+        bgCtx.fillRect(0, 0, width, height);
+
+        bokehOrbs.forEach((b) => {
+          b.x += b.vx; b.y += b.vy;
+          if (b.y < -b.r) { b.y = height + b.r; b.x = Math.random() * width; }
+          const bg = bgCtx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+          bg.addColorStop(0, `rgba(${accentRgb}, ${b.alpha})`);
+          bg.addColorStop(0.7, `rgba(${accentRgb}, ${(b.alpha * 0.35).toFixed(3)})`);
+          bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          bgCtx.beginPath(); bgCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2); bgCtx.fillStyle = bg; bgCtx.fill();
+        });
+
         stars.forEach((s) => {
           s.phase += s.twinkleSpeed;
           const tw = 0.45 + 0.55 * Math.sin(s.phase);
@@ -4255,6 +4324,9 @@
         if (!state.isMobile && state.config.enableTilt) {
           document.querySelectorAll('[data-tilt="true"]').forEach((card) => {
             if (card.offsetParent === null) return;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--card-mx', `${(((e.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+            card.style.setProperty('--card-my', `${(((e.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
             card.style.transform = `perspective(1200px) rotateY(${(state.pointerX * 2.2).toFixed(2)}deg) rotateX(${(-state.pointerY * 2.0).toFixed(2)}deg)`;
           });
         }
