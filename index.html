@@ -1736,7 +1736,7 @@
       <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
         <button id="copy-share-btn" class="btn-glass" type="button" style="flex:1;">📋 Copy Wish &amp; Link</button>
         <a id="whatsapp-share-link" class="btn-glass" target="_blank" rel="noopener noreferrer" style="flex:1;">💬 WhatsApp</a>
-        <a id="whatsapp-owner-link" class="btn-glass" target="_blank" rel="noopener noreferrer" style="flex:1;">📲 Send to Jayanth</a>
+        <button id="whatsapp-owner-link" class="btn-glass is-accent" type="button" style="flex:1;">📲 Send Video to Jayanth</button>
         <button id="native-share-btn" class="btn-glass" type="button" style="display:none; flex:1;">↗ System Share</button>
       </div>
     </div>
@@ -4020,21 +4020,21 @@
       }
 
       function shareOrDownloadBlob(blob, filename, mimeType) {
+        // Call navigator.share SYNCHRONOUSLY inside user gesture (do NOT await clipboard before this!)
         const file = new File([blob], filename, { type: mimeType });
         if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
           return navigator.share({
+            files: [file],
             title: `Happy New Year 2027, ${state.recipientName || 'Friend'}!`,
-            text: buildShareText(),
-            files: [file]
-          }).then(() => true).catch(() => false);
+            text: buildShareText()
+          }).then(() => 'shared').catch((err) => {
+            if (err && err.name === 'AbortError') return 'cancelled';
+            // Retry with files-only payload (some mobile WhatsApp builds reject text+files together)
+            return navigator.share({ files: [file] }).then(() => 'shared').catch(() => 'fallback');
+          });
         }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        return Promise.resolve(false);
+        triggerBlobDownload(blob, filename);
+        return Promise.resolve('downloaded');
       }
 
       document.getElementById('share-mode-tabs').addEventListener('click', (e) => {
@@ -4073,9 +4073,10 @@
         }, 'image/png');
       });
 
-      async function shareVideoToWhatsAppStory() {
+      function shareVideoToWhatsApp(targetOwner = false) {
         const text = buildShareText();
-        await copyTextReliable(text);
+        // Copy message in background without awaiting so user gesture is preserved for navigator.share!
+        copyTextReliable(text);
 
         if (!state.lastRecordedVideoBlob || !state.cinema.fullVideoRecorded) {
           if (state.uploadedImages.length === 0) {
@@ -4083,10 +4084,7 @@
             return;
           }
           if (state.cinema.recording && activeRecorder && activeRecorder.state === 'recording') {
-            showToast('Recording full 1:22 video — will share automatically when 01:22 finishes!');
-            activeRecorder.addEventListener('stop', () => {
-              if (state.cinema.fullVideoRecorded) shareVideoToWhatsAppStory();
-            }, { once: true });
+            showToast('Video is still recording (wait until 01:22 finishes), then tap Share again!');
             return;
           }
           shareModalBackdrop.classList.remove('is-open');
@@ -4095,53 +4093,48 @@
           body.classList.remove('is-greeting');
           state.cinema.autoDownloadOnFinish = true;
           startCinemaPlayback();
-          showToast('Recording full 1:22 video — will auto-download at 01:22!');
+          showToast('Recording full 1:22 video — tap Share once 01:22 finishes!');
           return;
         }
 
         const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
-        const shared = await shareOrDownloadBlob(
+        shareOrDownloadBlob(
           state.lastRecordedVideoBlob,
           filename,
           state.lastRecordedVideoMime
-        );
-        if (shared) {
-          showToast('Select WhatsApp → My Status & paste caption! 🟢');
-        } else {
-          showToast('Video downloaded & message copied! Open WhatsApp → Status → attach video & paste 🟢');
-          window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-        }
+        ).then((status) => {
+          if (status === 'shared') {
+            showToast('Video sent to WhatsApp! Message copied to paste if needed 🟢');
+          } else if (status === 'cancelled') {
+            showToast('Share cancelled.');
+          } else {
+            // Desktop / fallback: video downloaded + open WhatsApp chat so user can drag-drop the downloaded video
+            const waUrl = targetOwner
+              ? `https://wa.me/916281492586?text=${encodeURIComponent(text)}`
+              : `https://wa.me/?text=${encodeURIComponent(text)}`;
+            window.open(waUrl, '_blank', 'noopener,noreferrer');
+            showToast('Video downloaded & WhatsApp opened — attach the downloaded video & send! 🟢');
+          }
+        });
       }
 
-      shareWaStoryBtn.addEventListener('click', shareVideoToWhatsAppStory);
+      shareWaStoryBtn.addEventListener('click', () => shareVideoToWhatsApp(false));
+      whatsappOwnerLink.addEventListener('click', () => shareVideoToWhatsApp(true));
 
-      shareVideoSendBtn.addEventListener('click', async () => {
-        if (state.lastRecordedVideoBlob) {
+      shareVideoSendBtn.addEventListener('click', () => {
+        if (state.lastRecordedVideoBlob && state.cinema.fullVideoRecorded) {
           const filename = `NewYear-2027-${(state.recipientName || 'Memory').replace(/\s+/g, '_')}.${state.lastRecordedVideoExt}`;
-          const shared = await shareOrDownloadBlob(
-            state.lastRecordedVideoBlob,
-            filename,
-            state.lastRecordedVideoMime
-          );
-          showToast(shared ? '1:22 Video shared! 🎬' : '1:22 Video downloaded — attach & send! 🎬');
+          triggerBlobDownload(state.lastRecordedVideoBlob, filename);
+          showToast('Full 1:22 Video downloaded! 🎬');
           return;
         }
-        if (state.uploadedImages.length === 0) {
-          showToast('Upload up to 12 photos on the welcome screen to generate your 1:22 video!');
-          return;
-        }
-        shareModalBackdrop.classList.remove('is-open');
-        shareModalBackdrop.setAttribute('aria-hidden', 'true');
-        greetingScreen.classList.add('is-hidden');
-        body.classList.remove('is-greeting');
-        startCinemaPlayback();
+        shareVideoToWhatsApp(false);
       });
 
       function openShareOrDownloadModal(defaultTab = 'image') {
         const text = buildShareText();
         sharePreviewBox.value = text;
         whatsappShareLink.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
-        whatsappOwnerLink.href = `https://wa.me/916281492586?text=${encodeURIComponent(text)}`;
         nativeShareBtn.style.display = (navigator.share && window.location.protocol.startsWith('http')) ? 'inline-flex' : 'none';
         renderShareGreetingCard();
         shareVideoStatus.textContent = (state.lastRecordedVideoBlob && state.cinema.fullVideoRecorded)
